@@ -8,14 +8,14 @@ import re
 import subprocess
 import tempfile
 
-from finish import number, transition_overlaps
+from finish import measure_loudness, number, transition_overlaps
 from render import probe, tool
 
 
-def scan_audio(ffmpeg, ffprobe, movie):
+def scan_audio(ffmpeg, ffprobe, movie, plan=None):
     streams = probe(ffprobe, movie)["streams"]
     if not any(stream["codec_type"] == "audio" for stream in streams):
-        return {"has_audio": False, "near_silence": []}
+        return {"has_audio": False, "near_silence": [], "warnings": []}
 
     threshold = -48
     minimum = 0.5
@@ -32,8 +32,62 @@ def scan_audio(ffmpeg, ffprobe, movie):
         elif start is not None:
             intervals.append({"start": start, "end": seconds, "duration": round(seconds - start, 6)})
             start = None
-    return {"has_audio": True, "threshold_dbfs": threshold, "minimum_seconds": minimum,
-            "near_silence": intervals}
+
+    loudness = measure_loudness(ffmpeg, movie)
+    warnings = []
+    lufs = loudness.get("integrated_lufs")
+    peak = loudness.get("true_peak_dbfs")
+    lra = loudness.get("loudness_range_lu")
+    st_min = loudness.get("short_term_min_lufs")
+    st_max = loudness.get("short_term_max_lufs")
+
+    clipping_risk = peak is not None and peak > -0.5
+    if clipping_risk:
+        warnings.append(
+            f"True peak is {peak:.1f} dBFS (> -0.5 dBFS); enable audio.master_limiter or lower gain_db to prevent clipping."
+        )
+    if lufs is not None:
+        if lufs < -24.0:
+            warnings.append(
+                f"Integrated loudness is very quiet ({lufs:.1f} LUFS); target roughly -16 to -14 LUFS for playback."
+            )
+        elif lufs > -10.5:
+            warnings.append(
+                f"Integrated loudness is very loud ({lufs:.1f} LUFS); target roughly -16 to -14 LUFS to preserve dynamics."
+            )
+    if st_min is not None and st_max is not None and (st_max - st_min) > 15.0:
+        warnings.append(
+            f"Short-term loudness swings by {st_max - st_min:.1f} LU ({st_min:.1f} to {st_max:.1f} LUFS); check scene-to-scene balance."
+        )
+    if lra is not None and lra > 14.0:
+        warnings.append(
+            f"Wide loudness range ({lra:.1f} LU); consider balancing quiet/loud shots or enabling audio.auto_duck."
+        )
+
+    # Check common music-plan pitfalls when a plan is provided.
+    if isinstance(plan, dict) and plan.get("music"):
+        music = plan["music"]
+        cues = music.get("cues", [music]) if isinstance(music, dict) else []
+        for idx, cue in enumerate(cues, 1):
+            if not isinstance(cue, dict):
+                continue
+            role = cue.get("role")
+            src = str(cue.get("source", ""))
+            is_music = (role == "music") or (role is None and not src.lower().endswith((".mov", ".mp4", ".m4v", ".mkv")))
+            if is_music and cue.get("fade_out", 0) < 0.25 and not cue.get("note", ""):
+                warnings.append(
+                    f"Music cue {idx} ({src}) has little or no fade_out ({cue.get('fade_out', 0)}s); verify it ends on a natural cadence."
+                )
+
+    return {
+        "has_audio": True,
+        "threshold_dbfs": threshold,
+        "minimum_seconds": minimum,
+        "near_silence": intervals,
+        "loudness": loudness,
+        "clipping_risk": clipping_risk,
+        "warnings": warnings,
+    }
 
 
 def cut_points(plan):
@@ -54,14 +108,59 @@ def cut_points(plan):
         if overlap:
             frames["middle"] = start + overlap // 2
         frames["after"] = min(start + overlap, end - 1)
-        cuts.append({"from_shot": i, "from_source": shots[i - 1]["source"],
-                     "to_shot": i + 1, "to_source": shots[i]["source"],
+        def _label(shot):
+            if "source" in shot:
+                return shot["source"]
+            if "card" in shot:
+                return f"card({shot['card'].get('title', '')[:20]})"
+            if "collage" in shot:
+                return f"collage({len(shot['collage'].get('sources', []))})"
+            return "shot"
+        cuts.append({"from_shot": i, "from_source": _label(shots[i - 1]),
+                     "to_shot": i + 1, "to_source": _label(shots[i]),
                      "type": shots[i]["transition_in"]["type"] if overlap else "cut",
                      "at_seconds": start / fps, "overlap_frames": overlap, "frames": frames})
     return fps, end, cuts
 
 
-def sample_frames(ffmpeg, ffprobe, movie, out, fps, total, cuts):
+SAFE_ZONES = {
+    # Fractions of (x0, y0, x1, y1) covered by platform UI overlays on portrait 9:16 video.
+    "douyin": [
+        (0.0, 0.0, 1.0, 0.11, "TOP UI"),
+        (0.0, 0.78, 1.0, 1.0, "CAPTION / NAV"),
+        (0.84, 0.42, 1.0, 0.78, "ACTIONS"),
+    ],
+    "xiaohongshu": [
+        (0.0, 0.0, 1.0, 0.11, "TOP UI"),
+        (0.0, 0.80, 1.0, 1.0, "CAPTION / NAV"),
+        (0.85, 0.48, 1.0, 0.80, "ACTIONS"),
+    ],
+    "reels": [
+        (0.0, 0.0, 1.0, 0.12, "TOP UI"),
+        (0.0, 0.76, 1.0, 1.0, "CAPTION / NAV"),
+        (0.85, 0.45, 1.0, 0.76, "ACTIONS"),
+    ],
+}
+
+
+def draw_safe_zone(image_path, platform):
+    """Overlay translucent platform UI danger zones on a review frame only (never alters MP4)."""
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError as exc:
+        raise ValueError("--safe-zone requires Python Pillow.") from exc
+    im = Image.open(image_path).convert("RGBA")
+    w, h = im.size
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    for x0, y0, x1, y1, label in SAFE_ZONES[platform]:
+        box = (round(w * x0), round(h * y0), round(w * x1) - 1, round(h * y1) - 1)
+        draw.rectangle(box, fill=(225, 58, 72, 62), outline=(255, 110, 120, 195), width=max(1, round(min(w, h) * 0.003)))
+        draw.text((box[0] + 6, box[1] + 5), label, fill=(255, 225, 225, 225))
+    Image.alpha_composite(im, overlay).convert("RGB").save(image_path)
+
+
+def sample_frames(ffmpeg, ffprobe, movie, out, fps, total, cuts, safe_zone=None):
     info = json.loads(subprocess.check_output([
         ffprobe, "-v", "error", "-select_streams", "v:0", "-show_frames", "-show_streams",
         "-show_entries", "frame=best_effort_timestamp:stream=time_base,duration", "-of", "json", movie]))
@@ -95,6 +194,8 @@ def sample_frames(ffmpeg, ffprobe, movie, out, fps, total, cuts):
         image = out / f"frame-{order:05d}.png"
         if not image.is_file():
             raise ValueError(f"Could not export frame {index}.")
+        if safe_zone:
+            draw_safe_zone(image, safe_zone)
         selected[index]["image"] = image.name
     for cut in cuts:
         cut["frames"] = {role: selected[index] for role, index in cut["frames"].items()}
@@ -126,6 +227,8 @@ def main():
     parser.add_argument("movie", type=Path)
     parser.add_argument("--out", type=Path, required=True, help="New directory for review output")
     parser.add_argument("--dialogue-ref", type=Path, help="Full-length dialogue WAV matching the export's timing, channels, levels, and fades")
+    parser.add_argument("--safe-zone", choices=tuple(SAFE_ZONES),
+                        help="Overlay translucent portrait UI safe-zone guides on review frames")
     args = parser.parse_args()
     try:
         out = args.out.absolute()
@@ -139,9 +242,11 @@ def main():
         with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
             stage = Path(tmp) / "review"
             stage.mkdir()
-            sample_frames(ffmpeg, ffprobe, movie, stage, fps, total, cuts)
+            sample_frames(ffmpeg, ffprobe, movie, stage, fps, total, cuts, safe_zone=args.safe_zone)
             report = {"movie": str(movie), "fps": fps, "frames": total, "duration": total / fps,
-                      "cuts": cuts, "audio": scan_audio(ffmpeg, ffprobe, movie)}
+                      "cuts": cuts, "audio": scan_audio(ffmpeg, ffprobe, movie, plan=plan)}
+            if args.safe_zone:
+                report["safe_zone"] = args.safe_zone
             if args.dialogue_ref is not None:
                 report["dialogue_residual"] = residual(ffmpeg, ffprobe, movie,
                     args.dialogue_ref.resolve(strict=True), stage, total / fps, fps)

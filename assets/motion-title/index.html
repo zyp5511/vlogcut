@@ -6,9 +6,29 @@
   <title>Personal vlog motion title</title>
   <style>
     @font-face {
-      font-family: "Vlog CJK";
-      src: local("Hiragino Sans GB W6"), local("PingFang SC Semibold"), local("Noto Sans CJK SC Bold");
-      font-weight: 700 900;
+      font-family: "Vlog Sans";
+      src: local("PingFang SC Medium"), local("Hiragino Sans GB W3"), local("Noto Sans CJK SC Medium"), local("Helvetica Neue Medium");
+      font-weight: 500;
+    }
+    @font-face {
+      font-family: "Vlog Sans";
+      src: local("PingFang SC Semibold"), local("Hiragino Sans GB W6"), local("Noto Sans CJK SC Bold"), local("Helvetica Neue Bold");
+      font-weight: 600 800;
+    }
+    @font-face {
+      font-family: "Vlog Serif";
+      src: local("Songti SC Regular"), local("STSong"), local("Noto Serif CJK SC Regular"), local("Baskerville"), local("Georgia");
+      font-weight: 400 500;
+    }
+    @font-face {
+      font-family: "Vlog Serif";
+      src: local("Songti SC Bold"), local("Noto Serif CJK SC SemiBold"), local("Georgia Bold");
+      font-weight: 600 700;
+    }
+    @font-face {
+      font-family: "Vlog Mono";
+      src: local("SF Mono Regular"), local("Menlo Regular"), local("Courier New");
+      font-weight: 400 600;
     }
     html, body {
       margin: 0;
@@ -18,50 +38,171 @@
       background: transparent;
     }
     #motion-title {
-      --accent: #ffd498;
+      --accent: #e7d8c1;
+      --ink: #ffffff;
       position: absolute;
       inset: 0;
-      color: #fff;
-      font-family: "Vlog CJK", sans-serif;
+      color: var(--ink);
+      font-family: "Vlog Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
     #words {
       position: absolute;
-      top: 17%;
-      left: 8%;
-      width: 76%;
-      text-shadow: 0 .12em .50em #000a, 0 .03em .12em #000a;
+      left: 7.5%;
+      right: 7.5%;
+      top: 15%;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      text-shadow: 0 0.16vmin 1.6vmin rgba(0, 0, 0, 0.34), 0 0.04vmin 0.35vmin rgba(0, 0, 0, 0.28);
+    }
+    [data-placement="center"] #words {
+      top: 50%;
+      transform: translateY(-50%);
     }
     [data-placement="lower"] #words {
       top: auto;
-      bottom: 24%;
+      bottom: 13%;
+    }
+    [data-align="center"] #words {
+      align-items: center;
+      text-align: center;
+    }
+    [data-align="right"] #words {
+      align-items: flex-end;
+      text-align: right;
+    }
+
+    #kicker-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 1.2vmin;
+      margin: 0 0 1.4vmin;
+      overflow: hidden;
+    }
+    #rule {
+      width: 2.8vmin;
+      height: max(1px, 0.16vmin);
+      background: var(--accent);
+      opacity: 0.9;
+      transform-origin: left center;
+      flex: none;
+    }
+    [data-align="right"] #rule {
+      order: 2;
+      transform-origin: right center;
+    }
+    [data-align="center"] #rule {
+      display: none;
     }
     #place {
-      margin: 0 0 .60em;
+      margin: 0;
       color: var(--accent);
-      font-size: 2.85vw;
-      font-weight: 700;
-      line-height: 1.35;
-      letter-spacing: .05em;
+      font-size: 2.15vmin;
+      font-weight: 500;
+      line-height: 1.3;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    #headline-wrap {
+      overflow: hidden;
+      padding: 0.3vmin 0;
+      max-width: 82%;
     }
     #headline {
       margin: 0;
-      font-size: 8.8vw;
-      font-weight: 800;
-      line-height: 1.08;
-      letter-spacing: -.045em;
+      font-size: 6.4vmin;
+      font-weight: 600;
+      line-height: 1.14;
+      letter-spacing: -0.02em;
       overflow-wrap: anywhere;
     }
     [data-placement="lower"] #headline {
-      font-size: 5.4vw;
-      letter-spacing: -.025em;
+      font-size: 4.5vmin;
+      letter-spacing: -0.01em;
     }
-    #rule {
-      width: 9.5vw;
-      height: max(2px, .40vw);
-      margin-top: 1.7vw;
-      background: var(--accent);
-      box-shadow: 0 .10em .30em #0009;
-      transform-origin: left;
+
+    /* Theme: airy — delicate serif, calm whitespace, zero hard lines */
+    [data-theme="airy"] {
+      font-family: "Vlog Serif", Georgia, serif;
+    }
+    [data-theme="airy"] #words {
+      text-shadow: 0 0.12vmin 1.8vmin rgba(0, 0, 0, 0.24);
+    }
+    [data-theme="airy"] #rule {
+      display: none;
+    }
+    [data-theme="airy"] #place {
+      font-family: "Vlog Sans", sans-serif;
+      font-size: 1.85vmin;
+      font-weight: 500;
+      letter-spacing: 0.22em;
+      opacity: 0.9;
+    }
+    [data-theme="airy"] #headline {
+      font-size: 5.8vmin;
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      line-height: 1.24;
+    }
+    [data-theme="airy"][data-placement="lower"] #headline {
+      font-size: 4.1vmin;
+    }
+
+    /* Theme: film — archival cream, monospace metadata, serif display */
+    [data-theme="film"] {
+      --ink: #f4e6c8;
+      --accent: #e4c28e;
+      font-family: "Vlog Serif", Georgia, serif;
+    }
+    [data-theme="film"] #words {
+      text-shadow: 0 0.14vmin 1.5vmin rgba(12, 8, 4, 0.45);
+    }
+    [data-theme="film"] #rule {
+      width: 1.6vmin;
+      opacity: 0.72;
+    }
+    [data-theme="film"] #place {
+      font-family: "Vlog Mono", "Vlog Serif", monospace;
+      font-size: 1.9vmin;
+      letter-spacing: 0.14em;
+    }
+    [data-theme="film"] #headline {
+      font-size: 5.9vmin;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      line-height: 1.18;
+    }
+    [data-theme="film"][data-placement="lower"] #headline {
+      font-size: 4.2vmin;
+    }
+
+    /* Theme: kinetic — crisp modern display with refined frosted pill kicker */
+    [data-theme="kinetic"] #rule {
+      display: none;
+    }
+    [data-theme="kinetic"] #kicker-wrap {
+      padding: 0.75vmin 1.6vmin;
+      border-radius: 999px;
+      background: rgba(16, 16, 18, 0.48);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      margin-bottom: 1.8vmin;
+    }
+    [data-theme="kinetic"] #place {
+      font-size: 1.95vmin;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: none;
+    }
+    [data-theme="kinetic"] #headline {
+      font-size: 7.0vmin;
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      line-height: 1.08;
+    }
+    [data-theme="kinetic"][data-placement="lower"] #headline {
+      font-size: 4.9vmin;
     }
   </style>
 </head>
@@ -71,45 +212,107 @@
     data-composition-variables='[
       {"id":"headline","label":"Headline","type":"string","default":"By the sea"},
       {"id":"place","label":"Place or time","type":"string","default":"Santa Cruz · Dusk"},
+      {"id":"theme","label":"Visual theme","type":"enum","options":[
+        {"value":"editorial","label":"Editorial"},
+        {"value":"airy","label":"Airy"},
+        {"value":"film","label":"Film"},
+        {"value":"kinetic","label":"Kinetic"}],"default":"editorial"},
       {"id":"placement","label":"Title placement","type":"enum","options":[
-        {"value":"upper","label":"Upper"},{"value":"lower","label":"Lower"}],"default":"upper"},
-      {"id":"accent","label":"Accent color","type":"string","default":"#ffd498"}
+        {"value":"upper","label":"Upper"},
+        {"value":"center","label":"Center"},
+        {"value":"lower","label":"Lower"}],"default":"lower"},
+      {"id":"align","label":"Text alignment","type":"enum","options":[
+        {"value":"left","label":"Left"},
+        {"value":"center","label":"Center"},
+        {"value":"right","label":"Right"}],"default":"left"},
+      {"id":"accent","label":"Accent color","type":"string","default":""},
+      {"id":"ink","label":"Text color","type":"string","default":""}
     ]'>
     <div id="words">
-      <p id="place"></p>
-      <h1 id="headline"></h1>
-      <div id="rule"></div>
+      <div id="kicker-wrap">
+        <span id="rule"></span>
+        <p id="place"></p>
+      </div>
+      <div id="headline-wrap">
+        <h1 id="headline"></h1>
+      </div>
     </div>
   </div>
   <script>
     const root = document.getElementById("motion-title");
     const vars = window.__hyperframes.getVariables();
-    root.dataset.placement = vars.placement;
-    root.style.setProperty("--accent", vars.accent);
+    const theme = vars.theme || "editorial";
+    root.dataset.theme = theme;
+    root.dataset.placement = vars.placement || (theme === "airy" ? "center" : "lower");
+    root.dataset.align = vars.align || (theme === "airy" ? "center" : "left");
+    if (vars.accent) root.style.setProperty("--accent", vars.accent);
+    if (vars.ink) root.style.setProperty("--ink", vars.ink);
+
+    const kickerWrap = document.getElementById("kicker-wrap");
     const place = document.getElementById("place");
     const headline = document.getElementById("headline");
-    place.textContent = vars.place;
-    place.hidden = !vars.place;
-    headline.textContent = vars.headline;
+    const rule = document.getElementById("rule");
+    place.textContent = vars.place || "";
+    kickerWrap.hidden = !vars.place;
+    headline.textContent = vars.headline || "";
 
-    const easeOut = "cubic-bezier(.22,1,.36,1)";
     const duration = Number(root.dataset.duration) * 1000;
     const words = document.getElementById("words");
-    words.animate([{ opacity: 1 }, { opacity: 0 }], {
-      delay: duration - 300, duration: 300, fill: "forwards", easing: "ease-in"
-    });
-    place.animate([
-      { opacity: 0, transform: "translateY(14px)" },
-      { opacity: 1, transform: "translateY(0)" }
-    ], { duration: 350, fill: "both", easing: easeOut });
-    headline.animate([
-      { opacity: 0, transform: "translateY(30px)" },
-      { opacity: 1, transform: "translateY(0)" }
-    ], { delay: 75, duration: 515, fill: "both", easing: easeOut });
-    document.getElementById("rule").animate([
-      { opacity: 0, transform: "scaleX(.03)" },
-      { opacity: 1, transform: "scaleX(1)" }
-    ], { delay: 145, duration: 460, fill: "both", easing: easeOut });
+    const outDuration = theme === "airy" ? 450 : 320;
+    words.animate(
+      [{ opacity: 1 }, { opacity: 0 }],
+      { delay: Math.max(0, duration - outDuration), duration: outDuration, fill: "forwards", easing: "ease-in" }
+    );
+
+    if (theme === "airy") {
+      place.animate(
+        [{ opacity: 0 }, { opacity: 0.9 }],
+        { duration: 600, fill: "both", easing: "ease-out" }
+      );
+      headline.animate(
+        [{ opacity: 0, letterSpacing: "0.11em" }, { opacity: 1, letterSpacing: "0.06em" }],
+        { delay: 90, duration: 760, fill: "both", easing: "cubic-bezier(.22,1,.36,1)" }
+      );
+    } else if (theme === "film") {
+      kickerWrap.animate(
+        [{ opacity: 0, filter: "blur(3px)" }, { opacity: 1, filter: "blur(0px)" }],
+        { duration: 480, fill: "both", easing: "ease-out" }
+      );
+      headline.animate(
+        [{ opacity: 0, filter: "blur(4px)" }, { opacity: 1, filter: "blur(0px)" }],
+        { delay: 80, duration: 620, fill: "both", easing: "cubic-bezier(.25,.9,.35,1)" }
+      );
+    } else if (theme === "kinetic") {
+      const snap = "cubic-bezier(.16,1,.3,1)";
+      kickerWrap.animate(
+        [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "translateY(0)" }],
+        { duration: 300, fill: "both", easing: snap }
+      );
+      headline.animate(
+        [
+          { opacity: 0, clipPath: "inset(0 0 100% 0)", transform: "translateY(18px)" },
+          { opacity: 1, clipPath: "inset(0 0 0% 0)", transform: "translateY(0)" }
+        ],
+        { delay: 60, duration: 440, fill: "both", easing: snap }
+      );
+    } else {
+      const glide = "cubic-bezier(.22,1,.36,1)";
+      rule.animate(
+        [{ opacity: 0, transform: "scaleX(0)" }, { opacity: 0.9, transform: "scaleX(1)" }],
+        { duration: 420, fill: "both", easing: glide }
+      );
+      place.animate(
+        [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
+        { delay: 50, duration: 420, fill: "both", easing: glide }
+      );
+      headline.animate(
+        [
+          { opacity: 0, clipPath: "inset(0 0 100% 0)", transform: "translateY(14px)" },
+          { opacity: 1, clipPath: "inset(0 0 0% 0)", transform: "translateY(0)" }
+        ],
+        { delay: 95, duration: 540, fill: "both", easing: glide }
+      );
+    }
   </script>
 </body>
 </html>

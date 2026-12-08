@@ -10,11 +10,17 @@ struct Face: Encodable {
     let boundingBox: [Int]
 }
 
+struct SuggestedFraming: Encodable {
+    let x: Double
+    let y: Double
+}
+
 struct Review: Encodable {
     let source: String
     var width: Int?
     var height: Int?
     var faces: [Face] = []
+    var suggestedFraming: SuggestedFraming?
     var error: String?
 }
 
@@ -68,10 +74,12 @@ func review(_ source: URL, number: Int, output: URL) -> Review {
         try VNImageRequestHandler(cgImage: image).perform([request])
         let boxes = (request.results ?? []).map(\.boundingBox).sorted { $0.midX < $1.midX }
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        var unionRect = CGRect.null
         for (index, box) in boxes.enumerated() {
             let rect = CGRect(x: box.minX * bounds.width, y: (1 - box.maxY) * bounds.height,
                               width: box.width * bounds.width, height: box.height * bounds.height)
                 .integral.intersection(bounds)
+            unionRect = unionRect.union(rect)
             let padded = rect.insetBy(dx: -rect.width * 0.25, dy: -rect.height * 0.25)
                 .integral.intersection(bounds)
             guard let crop = image.cropping(to: padded) else { throw ReviewError.crop }
@@ -80,6 +88,15 @@ func review(_ source: URL, number: Int, output: URL) -> Review {
             entry.faces.append(Face(file: name, boundingBox: [
                 Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height)
             ]))
+        }
+        if !unionRect.isNull, bounds.width > 0, bounds.height > 0 {
+            let fx = min(max(unionRect.midX / bounds.width, 0.0), 1.0)
+            // Bias slightly above face center so cropped frames preserve natural headroom.
+            let fy = min(max((unionRect.minY + unionRect.height * 0.35) / bounds.height, 0.0), 1.0)
+            entry.suggestedFraming = SuggestedFraming(
+                x: (fx * 1000).rounded() / 1000,
+                y: (fy * 1000).rounded() / 1000
+            )
         }
     } catch {
         entry.error = error.localizedDescription
