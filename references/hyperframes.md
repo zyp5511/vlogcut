@@ -18,7 +18,7 @@ The wrapper renders and analyzes audio locally, with telemetry and update checks
 
 ## Animated titles, transitions, and framing
 
-Copy `assets/motion-title/index.html` from the skill to a motion project in the trip directory. It is a 1080 × 1920 transparent title lasting 2.8 seconds. It accepts `headline`, `place`, `placement` (`upper` or `lower`), and `accent`. Set the text and place for the scene. For another canvas, change `data-width` and `data-height` on the root. If you change the length, set `data-duration` so the exit animation moves with it. For additional polish, edit the local HTML and CSS and select available fonts that cover the text's language.
+Copy `assets/motion-title/index.html` from the skill to a motion project in the trip directory. It is a responsive transparent title lasting 2.8 seconds (default `1080 × 1920`, scaling proportionally via `vmin` for landscape canvases too). It accepts `headline`, `place`, `theme` (`editorial`, `airy`, `film`, or `kinetic`), `placement` (`upper`, `center`, or `lower`), `align` (`left`, `center`, or `right`), `accent`, and `ink`. Set the text, theme, and place for the scene. For another canvas, change `data-width` and `data-height` on the root. If you change the length, set `data-duration` so the exit animation moves with it. For a newly discovered custom aesthetic, freely edit the local HTML, CSS, font stack, and motion curves—or author a bespoke HyperFrames title project inspired by the reference.
 
 ```bash
 mkdir -p motion/title
@@ -27,7 +27,7 @@ python3 "$vlog_skill/scripts/hyperframes_local.py" lint motion/title
 python3 "$vlog_skill/scripts/hyperframes_local.py" render motion/title motion/title.mov --fps 30
 ```
 
-Use `--variables-file motion/title.json` for values such as `{"headline":"At the overlook","place":"Friday evening","placement":"upper"}`. Use `--start` and `--end` to preview an excerpt. For a longer sequence involving footage and complex transitions, build it locally in HyperFrames and export an SDR MP4. Reference that output as a regular shot, and preserve the underlying sources and timecodes in the cut plan. Export transparent animation as MOV at the delivery canvas and frame rate.
+Use `--variables-file motion/title.json` for values such as `{"headline":"At the overlook","place":"Friday evening","theme":"editorial","placement":"lower"}`. Use `--start` and `--end` to preview an excerpt. For a longer sequence involving footage and complex transitions, build it locally in HyperFrames and export an SDR MP4. Reference that output as a regular shot, and preserve the underlying sources and timecodes in the cut plan. Export transparent animation as MOV at the delivery canvas and frame rate.
 
 Add the transparent MOV to the top-level `overlays` array in `cut.json`. Time it from the final timeline. It can run across cuts and keeps the underlying audio.
 
@@ -39,9 +39,9 @@ Add the transparent MOV to the top-level `overlays` array in `cut.json`. Time it
 }
 ```
 
-`at` is the timeline in-point, `start` is the source in-point, and `duration` defaults to the rest of the overlay. Later overlays composite over earlier ones. Preview captions and titles over the real shot to check room for faces, hands, and platform UI. For a flash or dip to black, set `"transition_in":{"type":"flash","duration":0.167}` or `"transition_in":{"type":"dip_black","duration":0.3}` on the incoming shot. These transitions overlap for at least three frames, reach white or black at the midpoint, and crossfade location audio over the overlap. Align highlights, cuts, and effects using the actual export timecodes.
+`at` is the timeline in-point, `start` is the source in-point, and `duration` defaults to the rest of the overlay. Later overlays composite over earlier ones. Preview captions and titles over the real shot to check room for faces, hands, and platform UI. For an eased flash, dip to black, or warm archival dip, set `"transition_in":{"type":"flash","duration":0.167}`, `"transition_in":{"type":"dip_black","duration":0.3}`, or `"transition_in":{"type":"dip_warm","duration":0.35}` on the incoming shot. These transitions overlap for at least three frames, ease smoothly through the midpoint, and crossfade location audio over the overlap. Align highlights, cuts, and effects using the actual export timecodes.
 
-To fill the canvas, set `"framing":{"x":0.65,"y":0.5,"zoom":[1,1.08]}` on a shot. `x` and `y` are fractions between 0 and 1 across the available crop margin, from left to right and top to bottom. They are fixed across the shot. `zoom` gives the opening and closing scale, with a static crop when omitted. Omit `framing` to fit the full picture. Recheck framing at the start, middle, and end of the actual shot. [Photos, video, and mixed orientations](visual-editing.md)
+To fill the canvas, set `"framing":{"x":0.65,"y":0.5,"zoom":[1,1.08]}` on a shot. `x` and `y` are fractions between 0 and 1 across the available crop margin, from left to right and top to bottom. They are fixed across the shot. `zoom` gives the opening and closing scale, with a static crop when omitted. Add `"inset":true` to keep a gallery `paper`/`charcoal` frame around a cropped or zooming shot. Omit `framing` to fit the full picture inside the active `matte` (`black`, `blur`, `paper`, `charcoal`, or custom object). Recheck framing at the start, middle, and end of the actual shot. [Style presets and taste discovery](style-presets.md) · [Photos, video, and mixed orientations](visual-editing.md)
 
 ## Place sound on the action
 
