@@ -46,6 +46,15 @@ VIBE_PRESETS = {
         "avoid_tags": {"metal", "horror", "sad", "funeral", "ambient", "sleep", "meditation"},
         "description": "Crisp rhythmic grooves and clean electronic pulse for city hops, night markets, and beat-cut montages.",
     },
+    "roadtrip": {
+        "source": "jamendo",
+        "category": "music",
+        "queries": ["acoustic vocal happy", "indie pop vocal", "road trip"],
+        "prefer_tags": {"vocal", "male", "female", "singer", "indie", "pop", "folk", "poprock", "guitar", "happy", "summer", "uplifting", "upbeat", "funk"},
+        "avoid_tags": {"advertising", "commercial", "corporate", "metal", "horror", "sleep", "meditation", "funeral", "ambient"},
+        "prefer_vocals": True,
+        "description": "Catchy real-band vocal indie pop, acoustic folk-rock, and upbeat road-trip songs for montages and low-dialogue vlogs.",
+    },
     "ambience": {
         "source": "freesound",
         "category": None,
@@ -61,6 +70,7 @@ CHINESE_VIBE_ALIASES = {
     "旅行": "editorial", "故事": "editorial", "公路": "editorial", "自驾": "editorial", "朋友": "editorial", "温暖": "editorial",
     "胶片": "film", "复古": "film", "爵士": "film", "慵懒": "film", "探店": "film", "夜街": "film", "怀旧": "film",
     "卡点": "kinetic", "快闪": "kinetic", "都市": "kinetic", "动感": "kinetic", "夜市": "kinetic", "活力": "kinetic",
+    "热歌": "roadtrip", "人声": "roadtrip", "神曲": "roadtrip", "摇滚": "roadtrip", "流行": "roadtrip", "嗨曲": "roadtrip",
     "环境音": "ambience", "白噪音": "ambience", "海浪": "ambience", "雨声": "ambience", "自然": "ambience",
 }
 
@@ -106,7 +116,10 @@ def _slugify(text):
     return slug[:64] or "track"
 
 
-def _score_candidate(item, preset, explicit_query, is_ambience):
+STOCK_AD_PHRASES = ("full mix", "full version", "short version", "lite version", "background music", "music bed")
+
+
+def _score_candidate(item, preset, explicit_query, is_ambience, vocal_mode="instrumental"):
     title = (item.get("title") or "").lower()
     tags = {str(t.get("name", "")).lower() for t in (item.get("tags") or []) if isinstance(t, dict)}
     genres = {str(g).lower() for g in (item.get("genres") or [])}
@@ -128,11 +141,27 @@ def _score_candidate(item, preset, explicit_query, is_ambience):
             return None
 
     score = 0.0
+    has_vocal_signal = bool(all_terms & {"vocal", "vocals", "singer", "male", "female", "lyrics"}) or ("vocal" in title)
     if not is_ambience:
-        if "instrumental" in all_terms:
-            score += 4.0
-        if "vocal" in haystack or "vocals" in all_terms or "lyrics" in all_terms:
-            score -= 5.0
+        if vocal_mode == "prefer":
+            if has_vocal_signal:
+                score += 5.0
+            if "instrumental" in all_terms and not has_vocal_signal:
+                score -= 3.5
+            if any(p in title for p in STOCK_AD_PHRASES):
+                score -= 4.0
+        elif vocal_mode == "allow":
+            if has_vocal_signal:
+                score += 1.0
+            if any(p in title for p in STOCK_AD_PHRASES):
+                score -= 2.5
+        else:
+            if "instrumental" in all_terms:
+                score += 4.0
+            if "vocal" in haystack or "vocals" in all_terms or "lyrics" in all_terms:
+                score -= 5.0
+        if all_terms & {"advertising", "commercial"}:
+            score -= 2.5
         if 80.0 <= dur_s <= 260.0:
             score += 2.0
     else:
@@ -190,7 +219,18 @@ def cmd_search(args):
     english_query = re.sub(r"[\u4e00-\u9fff]+", " ", args.query or "").strip()
     queries = [english_query] if english_query else preset["queries"]
 
-    def _fetch_pass(require_instrumental_tag):
+    if is_ambience:
+        vocal_mode = "instrumental"
+    elif args.vocals:
+        vocal_mode = "prefer"
+    elif args.allow_vocals:
+        vocal_mode = "allow"
+    elif preset.get("prefer_vocals"):
+        vocal_mode = "prefer"
+    else:
+        vocal_mode = "instrumental"
+
+    def _fetch_pass(tag_filter):
         for q in queries:
             params = {
                 "q": q,
@@ -201,8 +241,8 @@ def cmd_search(args):
                 params["category"] = preset["category"]
             if not is_ambience:
                 params["length"] = "medium"
-                if require_instrumental_tag:
-                    params["tags"] = "instrumental"
+                if tag_filter:
+                    params["tags"] = tag_filter
             if args.commercial:
                 params["license_type"] = "commercial,modification"
             else:
@@ -214,24 +254,25 @@ def cmd_search(args):
                 item_id = item.get("id")
                 if not item_id or item_id in seen:
                     continue
-                score = _score_candidate(item, preset, english_query, is_ambience)
+                score = _score_candidate(item, preset, english_query, is_ambience, vocal_mode=vocal_mode)
                 if score is not None:
                     seen[item_id] = _format_candidate(item, score)
 
     seen = {}
-    _fetch_pass(bool(args.instrumental and not is_ambience))
+    initial_tag = "instrumental" if (vocal_mode == "instrumental" and not is_ambience) else ("vocal" if vocal_mode == "prefer" else None)
+    _fetch_pass(initial_tag)
     relaxed = False
-    if args.instrumental and not is_ambience and len(seen) < max(2, args.limit // 2):
-        # Many Jamendo instrumentals omit the literal 'instrumental' tag; fall back to local vocal penalties.
+    if initial_tag and len(seen) < max(2, args.limit // 2):
         relaxed = True
-        _fetch_pass(False)
+        _fetch_pass(None)
 
     ranked = sorted(seen.values(), key=lambda x: (-x["score"], x["title"] or ""))[:args.limit]
     print(json.dumps({
         "vibe": vibe,
         "vibe_description": preset["description"],
         "commercial_only": bool(args.commercial),
-        "instrumental_only": bool(args.instrumental and not is_ambience),
+        "vocal_mode": vocal_mode,
+        "instrumental_only": (vocal_mode == "instrumental" and not is_ambience),
         "relaxed_instrumental_tag": relaxed,
         "count": len(ranked),
         "results": ranked,
@@ -326,12 +367,14 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
 
     srch = sub.add_parser("search", help="Search openly licensed vlog music or ambient beds")
-    srch.add_argument("--vibe", help="Style/vibe preset: airy, editorial, film, kinetic, ambience (or Chinese mood like 治愈/旅行/胶片/卡点/环境音)")
+    srch.add_argument("--vibe", help="Style/vibe preset: airy, editorial, film, kinetic, roadtrip, ambience (or Chinese mood like 治愈/旅行/胶片/卡点/热歌/环境音)")
     srch.add_argument("--query", help="Optional keyword override or refinement (e.g. 'piano', 'bossa', 'rain')")
     srch.add_argument("--limit", type=int, default=8, help="Maximum candidates to return (default: 8)")
     srch.add_argument("--commercial", action="store_true", help="Restrict to commercial-friendly licenses (CC0, CC-BY, CC-BY-SA; excludes NC)")
-    srch.add_argument("--allow-vocals", dest="instrumental", action="store_false", default=True,
-                      help="Include tracks with vocals (default: prefer instrumental)")
+    srch.add_argument("--allow-vocals", action="store_true", default=False,
+                      help="Include tracks with vocals alongside instrumentals (no vocal penalty)")
+    srch.add_argument("--vocals", action="store_true", default=False,
+                      help="Prefer real-band vocal songs over stock instrumentals (great for photo/montage vlogs without heavy dialogue)")
 
     dl = sub.add_parser("download", help="Download a track by Openverse ID and save its license sidecar")
     dl.add_argument("id", help="Openverse audio ID from search output")

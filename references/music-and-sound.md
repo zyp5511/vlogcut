@@ -28,8 +28,10 @@ Each built-in visual style in [style presets](style-presets.md) ships with match
 Choose sources in order of musical quality and clear rights:
 
 1. **User's local library or licensed catalog:** Local audio files provided by the user, or licensed tools like [Epidemic Sound MCP](https://developers.epidemicsound.com/docs/mcp/), Artlist, or Musicbed.
-2. **Built-in zero-key openly licensed finder (`scripts/find_music.py`):** Works out of the box on any machine with no API key required via Openverse (Jamendo music + Freesound ambient beds), using Douyin/Xiaohongshu-style vibe presets (`airy`, `editorial`, `film`, `kinetic`, `ambience`, or Chinese moods like `治愈`/`旅行`/`胶片`/`卡点`/`环境音`), filtering out holiday/stock clichés, and saving a `.license.json` attribution sidecar automatically:
+2. **Built-in zero-key openly licensed finder (`scripts/find_music.py`):** Works out of the box on any machine with no API key required via Openverse (Jamendo music + Freesound ambient beds), using Douyin/Xiaohongshu-style vibe presets (`airy`, `editorial`, `film`, `kinetic`, `roadtrip`, `ambience`, or Chinese moods like `治愈`/`旅行`/`胶片`/`卡点`/`热歌`/`环境音`), filtering out holiday/stock-ad clichés, and saving a `.license.json` attribution sidecar automatically. **For photo vlogs or low-dialogue travel montages**, prefer `--vibe roadtrip` (or `--vocals`) so real-band vocal indie-pop/folk-rock songs with memorable hooks outrank bland stock instrumentals; keep instrumental mode for dialogue-heavy vlogs:
    ```bash
+   python3 scripts/find_music.py search --vibe roadtrip --limit 6       # real-band vocal indie/folk-rock hooks (low-dialogue/photo vlogs)
+   python3 scripts/find_music.py search --vibe editorial --vocals --limit 6
    python3 scripts/find_music.py search --vibe airy --limit 6
    python3 scripts/find_music.py search --vibe film --commercial --limit 6
    python3 scripts/find_music.py search --vibe ambience --query "ocean waves" --limit 5
