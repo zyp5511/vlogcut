@@ -195,7 +195,7 @@ def cmd_search(args):
             params = {
                 "q": q,
                 "source": preset["source"],
-                "page_size": max(15, min(50, args.limit * 3)),
+                "page_size": max(15, min(20, args.limit * 3)),
             }
             if preset["category"]:
                 params["category"] = preset["category"]

@@ -396,5 +396,47 @@ class VlogcutTests(unittest.TestCase):
         self.assertEqual(scoped_rep["warnings"], [])
 
 
+    def test_check_cut_vlog_craft_diagnostics(self):
+        """scan_vlog_craft flags silent/frozen/letterboxed photo slideshows and passes real vlogs."""
+        from check_cut import scan_vlog_craft
+
+        slideshow_plan = {
+            "width": 1080, "height": 1920, "fps": 30, "style": "editorial",
+            "shots": [
+                {
+                    "source": f"img_{i:02d}.jpg",
+                    "duration": 15.0,
+                    "audio": "mute",
+                    **({"caption": {"text": f"Stop {i}", "role": "location"}} if i < 6 else {}),
+                }
+                for i in range(10)
+            ],
+        }
+        silent_audio = {"has_audio": True, "loudness": {"integrated_lufs": None}, "near_silence": [{"duration": 150.0}], "warnings": []}
+        bad = scan_vlog_craft(slideshow_plan, silent_audio, 150.0)
+        self.assertEqual(bad["still_shots"], 10)
+        self.assertEqual(bad["static_still_shots"], 10)
+        self.assertEqual(len(bad["warnings"]), 4)
+        self.assertTrue(any("silent" in w.lower() for w in bad["warnings"]))
+        self.assertTrue(any("frozen" in w.lower() for w in bad["warnings"]))
+        self.assertTrue(any("letterboxed" in w.lower() for w in bad["warnings"]))
+        self.assertTrue(any("captions" in w.lower() for w in bad["warnings"]))
+
+        # A multi-minute photo-only vlog with music, motion framing, and sparse tags passes cleanly.
+        photo_vlog = {
+            "width": 1080, "height": 1920, "fps": 30, "style": "editorial",
+            "music": {"source": "bgm.mp3", "role": "music", "target_lufs": -20},
+            "shots": [
+                {"source": f"photo_{i:02d}.jpg", "duration": 15.0, "audio": "mute",
+                 "framing": {"x": 0.5, "y": 0.5, "zoom": [1.0, 1.06]},
+                 **({"caption": {"text": "Santa Monica", "role": "location"}} if i == 0 else {})}
+                for i in range(10)
+            ],
+        }
+        good_audio = {"has_audio": True, "loudness": {"integrated_lufs": -15.4}, "near_silence": [], "warnings": []}
+        good = scan_vlog_craft(photo_vlog, good_audio, 150.0)
+        self.assertEqual(good["warnings"], [])
+        self.assertEqual(good["static_still_shots"], 0)
+
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,8 @@ import subprocess
 import tempfile
 
 from finish import measure_loudness, number, transition_overlaps
-from render import probe, tool
+from render import STILLS, probe, tool
+from styles import resolve_matte, resolve_style
 
 
 def scan_audio(ffmpeg, ffprobe, movie, plan=None):
@@ -89,6 +90,149 @@ def scan_audio(ffmpeg, ffprobe, movie, plan=None):
         "warnings": warnings,
     }
 
+
+
+def _is_dark_matte(matte_cfg):
+    if not isinstance(matte_cfg, dict) or matte_cfg.get("type") not in ("solid", "frame"):
+        return False
+    color = str(matte_cfg.get("color", "#000000")).lstrip("#")
+    if len(color) != 6:
+        return True
+    try:
+        r, g, b = int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16)
+    except ValueError:
+        return True
+    luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return luma < 64.0
+
+
+def _has_camera_motion(shot):
+    framing = shot.get("framing")
+    if not isinstance(framing, dict):
+        return False
+    zoom = framing.get("zoom")
+    if isinstance(zoom, list) and len(zoom) == 2:
+        try:
+            z0, z1 = float(zoom[0]), float(zoom[1])
+            if abs(z1 - z0) > 1e-4:
+                return True
+        except (TypeError, ValueError):
+            pass
+    to = framing.get("to")
+    if isinstance(to, list) and len(to) == 2:
+        try:
+            x0, y0 = float(framing.get("x", 0.5)), float(framing.get("y", 0.5))
+            x1, y1 = float(to[0]), float(to[1])
+            if abs(x1 - x0) > 1e-4 or abs(y1 - y0) > 1e-4:
+                return True
+        except (TypeError, ValueError):
+            pass
+    return False
+
+
+def scan_vlog_craft(plan, audio_report, duration):
+    """Flag common photo-slideshow and silent-export anti-patterns."""
+    shots = plan.get("shots", [])
+    total = len(shots)
+    still_shots = 0
+    static_stills = 0
+    framed_shots = 0
+    location_captions = 0
+    has_live_video_audio = False
+
+    for shot in shots:
+        src = str(shot.get("source") or "")
+        is_still = bool(src) and Path(src).suffix.lower() in STILLS
+        if is_still:
+            still_shots += 1
+            if not _has_camera_motion(shot):
+                static_stills += 1
+        elif src and shot.get("audio") != "mute":
+            has_live_video_audio = True
+
+        if shot.get("framing") or shot.get("collage") or shot.get("card"):
+            framed_shots += 1
+
+        cap = shot.get("caption")
+        if cap:
+            role = cap.get("role") if isinstance(cap, dict) else None
+            if role in (None, "location", "date", "title"):
+                location_captions += 1
+
+    still_ratio = round(still_shots / total, 3) if total else 0.0
+    static_still_ratio = round(static_stills / still_shots, 3) if still_shots else 0.0
+    framed_ratio = round(framed_shots / total, 3) if total else 0.0
+
+    music = plan.get("music")
+    cues = []
+    if isinstance(music, dict):
+        cues = music.get("cues", [music]) if "cues" in music else ([music] if music.get("source") else [])
+    has_narration_or_dialogue = (
+        has_live_video_audio
+        or bool(plan.get("subtitles"))
+        or any(isinstance(c, dict) and c.get("role") in ("narration", "dialogue") for c in cues)
+    )
+
+    warnings = []
+
+    # 1. Effectively silent export check.
+    has_audio = bool(audio_report.get("has_audio"))
+    lufs = (audio_report.get("loudness") or {}).get("integrated_lufs")
+    near_silence = audio_report.get("near_silence") or []
+    silent_seconds = sum(float(iv.get("duration", 0.0)) for iv in near_silence)
+    silent_ratio = (silent_seconds / duration) if duration > 0 else 0.0
+    is_silent = (not has_audio) or (lufs is None) or (lufs < -60.0) or (silent_ratio >= 0.90)
+    if duration >= 10.0 and is_silent:
+        msg = (
+            "Export is effectively silent across the timeline; deliver a scored final.mp4 "
+            "(music, narration, or live sound) and keep --no-music only as an additional platform-master.mp4."
+        )
+        warnings.append(msg)
+        audio_warnings = audio_report.setdefault("warnings", [])
+        if msg not in audio_warnings:
+            audio_warnings.append(msg)
+
+    # 2. Frozen stills slideshow check.
+    if total >= 8 and still_ratio >= 0.80 and static_still_ratio >= 0.75:
+        warnings.append(
+            f"Timeline is {still_shots}/{total} stills with {static_stills}/{still_shots} completely frozen "
+            "(slideshow feel); add subtle framing zoom/pan, rhythmic duration contrast, or chapter transitions."
+        )
+
+    # 3. Portrait dark letterbox framing check.
+    width = float(plan.get("width") or 0)
+    height = float(plan.get("height") or 0)
+    if height > width > 0 and total >= 6 and still_ratio >= 0.50 and framed_ratio <= 0.30:
+        try:
+            style_defaults = resolve_style(plan)
+            matte_cfg = resolve_matte(style_defaults.get("matte"))
+        except ValueError:
+            matte_cfg = {"type": "solid", "color": "#000000"}
+        if _is_dark_matte(matte_cfg):
+            warnings.append(
+                f"Only {framed_shots}/{total} shots use framing under a dark {matte_cfg['type']} matte on a vertical canvas, "
+                "risking letterboxed slideshow framing; use full-bleed framing crops, matte='blur', or curated paper framing."
+            )
+
+    # 4. Location/date caption spam check.
+    if total >= 10 and (location_captions / total) > 0.40:
+        warnings.append(
+            f"High density of location/date captions ({location_captions}/{total} shots) reads like a slide deck; "
+            "reserve location tags for major chapter/place turns and carry voice with story/dialogue lines instead."
+        )
+
+    return {
+        "total_shots": total,
+        "still_shots": still_shots,
+        "static_still_shots": static_stills,
+        "still_ratio": still_ratio,
+        "static_still_ratio": static_still_ratio,
+        "framed_shots": framed_shots,
+        "framed_ratio": framed_ratio,
+        "location_caption_shots": location_captions,
+        "has_narration_or_dialogue": has_narration_or_dialogue,
+        "warnings": warnings,
+    }
 
 def cut_points(plan):
     fps = number(plan["fps"], "fps")
@@ -243,8 +387,10 @@ def main():
             stage = Path(tmp) / "review"
             stage.mkdir()
             sample_frames(ffmpeg, ffprobe, movie, stage, fps, total, cuts, safe_zone=args.safe_zone)
+            audio_report = scan_audio(ffmpeg, ffprobe, movie, plan=plan)
+            vlog_checks = scan_vlog_craft(plan, audio_report, total / fps)
             report = {"movie": str(movie), "fps": fps, "frames": total, "duration": total / fps,
-                      "cuts": cuts, "audio": scan_audio(ffmpeg, ffprobe, movie, plan=plan)}
+                      "cuts": cuts, "audio": audio_report, "vlog_checks": vlog_checks}
             if args.safe_zone:
                 report["safe_zone"] = args.safe_zone
             if args.dialogue_ref is not None:
