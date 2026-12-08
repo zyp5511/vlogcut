@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Personal vlog motion title</title>
+  <style>
+    @font-face {
+      font-family: "Vlog CJK";
+      src: local("Hiragino Sans GB W6"), local("PingFang SC Semibold"), local("Noto Sans CJK SC Bold");
+      font-weight: 700 900;
+    }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+    }
+    #motion-title {
+      --accent: #ffd498;
+      position: absolute;
+      inset: 0;
+      color: #fff;
+      font-family: "Vlog CJK", sans-serif;
+    }
+    #words {
+      position: absolute;
+      top: 17%;
+      left: 8%;
+      width: 76%;
+      text-shadow: 0 .12em .50em #000a, 0 .03em .12em #000a;
+    }
+    [data-placement="lower"] #words {
+      top: auto;
+      bottom: 24%;
+    }
+    #place {
+      margin: 0 0 .60em;
+      color: var(--accent);
+      font-size: 2.85vw;
+      font-weight: 700;
+      line-height: 1.35;
+      letter-spacing: .05em;
+    }
+    #headline {
+      margin: 0;
+      font-size: 8.8vw;
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -.045em;
+      overflow-wrap: anywhere;
+    }
+    [data-placement="lower"] #headline {
+      font-size: 5.4vw;
+      letter-spacing: -.025em;
+    }
+    #rule {
+      width: 9.5vw;
+      height: max(2px, .40vw);
+      margin-top: 1.7vw;
+      background: var(--accent);
+      box-shadow: 0 .10em .30em #0009;
+      transform-origin: left;
+    }
+  </style>
+</head>
+<body>
+  <div id="motion-title" data-composition-id="motion-title" data-no-timeline data-start="0" data-duration="2.8"
+    data-width="1080" data-height="1920" data-fps="30"
+    data-composition-variables='[
+      {"id":"headline","label":"Headline","type":"string","default":"By the sea"},
+      {"id":"place","label":"Place or time","type":"string","default":"Santa Cruz · Dusk"},
+      {"id":"placement","label":"Title placement","type":"enum","options":[
+        {"value":"upper","label":"Upper"},{"value":"lower","label":"Lower"}],"default":"upper"},
+      {"id":"accent","label":"Accent color","type":"string","default":"#ffd498"}
+    ]'>
+    <div id="words">
+      <p id="place"></p>
+      <h1 id="headline"></h1>
+      <div id="rule"></div>
+    </div>
+  </div>
+  <script>
+    const root = document.getElementById("motion-title");
+    const vars = window.__hyperframes.getVariables();
+    root.dataset.placement = vars.placement;
+    root.style.setProperty("--accent", vars.accent);
+    const place = document.getElementById("place");
+    const headline = document.getElementById("headline");
+    place.textContent = vars.place;
+    place.hidden = !vars.place;
+    headline.textContent = vars.headline;
+
+    const easeOut = "cubic-bezier(.22,1,.36,1)";
+    const duration = Number(root.dataset.duration) * 1000;
+    const words = document.getElementById("words");
+    words.animate([{ opacity: 1 }, { opacity: 0 }], {
+      delay: duration - 300, duration: 300, fill: "forwards", easing: "ease-in"
+    });
+    place.animate([
+      { opacity: 0, transform: "translateY(14px)" },
+      { opacity: 1, transform: "translateY(0)" }
+    ], { duration: 350, fill: "both", easing: easeOut });
+    headline.animate([
+      { opacity: 0, transform: "translateY(30px)" },
+      { opacity: 1, transform: "translateY(0)" }
+    ], { delay: 75, duration: 515, fill: "both", easing: easeOut });
+    document.getElementById("rule").animate([
+      { opacity: 0, transform: "scaleX(.03)" },
+      { opacity: 1, transform: "scaleX(1)" }
+    ], { delay: 145, duration: 460, fill: "both", easing: easeOut });
+  </script>
+</body>
+</html>

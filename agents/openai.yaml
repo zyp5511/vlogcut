@@ -1,0 +1,4 @@
+interface:
+  display_name: "Personal Vlog Editing"
+  short_description: "Edit story-first vlogs from photos, video, and location sound"
+  default_prompt: "Use $personal-vlog to choose a group trip from my library, review the footage across the trip, and cut a vlog that follows a shared activity to its natural ending."
