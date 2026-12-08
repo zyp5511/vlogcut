@@ -1,4 +1,4 @@
 interface:
   display_name: "Personal Vlog Editing"
-  short_description: "Edit story-first, style-selectable vlogs with local music analysis, vocal-aware mixing, and reproducible cut plans"
-  default_prompt: "Use $personal-vlog to choose a story from my footage, propose visual style options with a lookbook preview, score and mix location sound cleanly, and deliver an MP4 with its cut plan."
+  short_description: "Edit story-first, style-selectable vlogs with scene fan-out, local music analysis, vocal-aware mixing, and reproducible cut plans"
+  default_prompt: "Use $personal-vlog to understand the full trip, slice and process scenes, propose the story chapters and a visual style lookbook before polishing, score and mix location sound cleanly, and deliver an MP4 with its cut plan."

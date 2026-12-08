@@ -231,7 +231,16 @@ def caption_overlay(caption, font_path, canvas, seconds, frames, destination,
 
     inner_w = max(2, width - 2 * inset_px)
     inner_h = max(2, height - 2 * inset_px)
-    default_my = (0.14 if height > width else 0.08) if role == "dialogue" else 0.068
+    portrait = height > width
+    if role == "dialogue":
+        # On 9:16 portrait, clear Douyin/Xiaohongshu/Reels bottom UI overlays (20-24%).
+        default_my = 0.23 if portrait else 0.08
+    elif portrait and position.startswith("bottom"):
+        default_my = 0.22
+    elif portrait and position.startswith("top"):
+        default_my = 0.13
+    else:
+        default_my = 0.068
     my_ratio = number(merged.get("margin_y", default_my), "caption.margin_y")
     if not (0.02 <= my_ratio <= 0.45):
         raise ValueError("caption.margin_y must be between 0.02 and 0.45.")
@@ -623,7 +632,7 @@ def render_insert_overlay(insert, source_path, style_name, font_path, canvas, se
 
     cw, ch_total = card.size
     margin_x = round(width * 0.065)
-    margin_y = round(height * 0.085)
+    margin_y = round(height * (0.13 if height > width else 0.085))
     if position == "left":
         cx = margin_x
         cy = round((height - ch_total) * 0.46)

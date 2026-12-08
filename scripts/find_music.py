@@ -78,9 +78,10 @@ def _http_json(url, timeout=20):
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"Openverse HTTP {exc.code}: {exc.reason} ({url})") from exc
+        hint = " (Openverse rate limit—retry shortly, use a local track, or export a --no-music platform master)" if exc.code == 429 else ""
+        raise RuntimeError(f"Openverse HTTP {exc.code}: {exc.reason}{hint} ({url})") from exc
     except urllib.error.URLError as exc:
-        raise RuntimeError(f"Network request failed: {exc.reason}") from exc
+        raise RuntimeError(f"Network request failed: {exc.reason} (use a local track or --no-music platform master offline)") from exc
 
 
 def _resolve_vibe(vibe_arg, query_arg):
@@ -189,33 +190,41 @@ def cmd_search(args):
     english_query = re.sub(r"[\u4e00-\u9fff]+", " ", args.query or "").strip()
     queries = [english_query] if english_query else preset["queries"]
 
-    seen = {}
-    for q in queries:
-        params = {
-            "q": q,
-            "source": preset["source"],
-            "page_size": max(15, min(50, args.limit * 3)),
-        }
-        if preset["category"]:
-            params["category"] = preset["category"]
-        if not is_ambience:
-            params["length"] = "medium"
-            if args.instrumental:
-                params["tags"] = "instrumental"
-        if args.commercial:
-            params["license_type"] = "commercial,modification"
-        else:
-            params["license_type"] = "modification"
+    def _fetch_pass(require_instrumental_tag):
+        for q in queries:
+            params = {
+                "q": q,
+                "source": preset["source"],
+                "page_size": max(15, min(50, args.limit * 3)),
+            }
+            if preset["category"]:
+                params["category"] = preset["category"]
+            if not is_ambience:
+                params["length"] = "medium"
+                if require_instrumental_tag:
+                    params["tags"] = "instrumental"
+            if args.commercial:
+                params["license_type"] = "commercial,modification"
+            else:
+                params["license_type"] = "modification"
 
-        url = API_ROOT + "?" + urllib.parse.urlencode(params)
-        data = _http_json(url)
-        for item in data.get("results", []):
-            item_id = item.get("id")
-            if not item_id or item_id in seen:
-                continue
-            score = _score_candidate(item, preset, english_query, is_ambience)
-            if score is not None:
-                seen[item_id] = _format_candidate(item, score)
+            url = API_ROOT + "?" + urllib.parse.urlencode(params)
+            data = _http_json(url)
+            for item in data.get("results", []):
+                item_id = item.get("id")
+                if not item_id or item_id in seen:
+                    continue
+                score = _score_candidate(item, preset, english_query, is_ambience)
+                if score is not None:
+                    seen[item_id] = _format_candidate(item, score)
+
+    seen = {}
+    _fetch_pass(bool(args.instrumental and not is_ambience))
+    relaxed = False
+    if args.instrumental and not is_ambience and len(seen) < max(2, args.limit // 2):
+        # Many Jamendo instrumentals omit the literal 'instrumental' tag; fall back to local vocal penalties.
+        relaxed = True
+        _fetch_pass(False)
 
     ranked = sorted(seen.values(), key=lambda x: (-x["score"], x["title"] or ""))[:args.limit]
     print(json.dumps({
@@ -223,6 +232,7 @@ def cmd_search(args):
         "vibe_description": preset["description"],
         "commercial_only": bool(args.commercial),
         "instrumental_only": bool(args.instrumental and not is_ambience),
+        "relaxed_instrumental_tag": relaxed,
         "count": len(ranked),
         "results": ranked,
     }, ensure_ascii=False, indent=2))

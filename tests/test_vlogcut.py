@@ -327,6 +327,74 @@ class VlogcutTests(unittest.TestCase):
         lane_clips = [el for el in root.findall(".//asset-clip") if el.attrib.get("lane") == "1"]
         self.assertEqual(len(lane_clips), 3)
 
+    def test_prepare_sdr_symlinks_idempotent_and_portrait_safe_captions(self):
+        # 1. prepare.py must expose already-SDR files inside --out so review.py never misses them
+        raw_dir = self.work / "raw_mix"
+        raw_dir.mkdir()
+        (raw_dir / "sdr_a.mp4").write_bytes((self.demo / "angle-a.mp4").read_bytes())
+        (raw_dir / "still_b.png").write_bytes((self.demo / "together.png").read_bytes())
+        prep_out = self.work / "working_mix"
+        self._run_script("prepare.py", raw_dir, "--out", prep_out)
+        # Re-running prepare.py should be idempotent (no -2 duplicates)
+        self._run_script("prepare.py", raw_dir, "--out", prep_out)
+        manifest = json.loads((prep_out / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(manifest), 2)
+        for row in manifest:
+            self.assertTrue((prep_out / row["working"]).exists())
+            self.assertNotIn("-2", row["working"])
+        rev_dir = self.work / "review_mix"
+        self._run_script("review.py", prep_out, "--out", rev_dir)
+        rev_rows = json.loads((rev_dir / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(rev_rows), 2)
+
+        # 2. Portrait captions/subtitles must clear Douyin/XHS/Reels top (12%) & bottom (22%) UI zones
+        from PIL import Image
+        from captions import caption_overlay
+
+        def _nonempty_y_bounds(png_path):
+            alpha = Image.open(png_path).convert("RGBA").split()[3]
+            bbox = alpha.getbbox()
+            self.assertIsNotNone(bbox)
+            return bbox[1], bbox[3]
+
+        w, h = 540, 960
+        sub_png = self.work / "portrait_sub.png"
+        caption_overlay({"text": "这全是沙袋", "role": "dialogue", "style": "subtitle"}, None, (w, h, 24), 2.0, 48, sub_png)
+        _, y_bot = _nonempty_y_bounds(sub_png)
+        self.assertLessEqual(y_bot, round(h * 0.78))
+
+        loc_png = self.work / "portrait_loc.png"
+        caption_overlay({"text": "Pacifica Pier", "role": "location", "style": "minimal", "position": "bottom-left"},
+                        None, (w, h, 24), 2.0, 48, loc_png)
+        _, loc_bot = _nonempty_y_bounds(loc_png)
+        self.assertLessEqual(loc_bot, round(h * 0.79))
+
+        date_png = self.work / "portrait_date.png"
+        caption_overlay({"text": "DAY 1", "role": "date", "style": "stamp", "position": "top-right"},
+                        None, (w, h, 24), 2.0, 48, date_png)
+        date_top, _ = _nonempty_y_bounds(date_png)
+        self.assertGreaterEqual(date_top, round(h * 0.115))
+
+        # 3. match_exposure.py --shots scopes matching and warns on wide day/night spans
+        bright = self.work / "bright.png"
+        dark = self.work / "dark.png"
+        Image.new("RGB", (320, 180), (235, 232, 225)).save(bright)
+        Image.new("RGB", (320, 180), (35, 38, 46)).save(dark)
+        eplan = self.work / "day_night.cut.json"
+        eplan.write_text(json.dumps({
+            "width": 320, "height": 180, "fps": 24, "style": "editorial",
+            "shots": [
+                {"source": "bright.png", "duration": 1.0, "audio": "mute"},
+                {"source": "dark.png", "duration": 1.0, "audio": "mute"},
+                {"source": "bright.png", "duration": 1.0, "audio": "mute"},
+            ],
+        }), encoding="utf-8")
+        full_rep = json.loads(self._run_script("match_exposure.py", eplan).stdout)
+        self.assertTrue(full_rep["warnings"])
+        scoped_rep = json.loads(self._run_script("match_exposure.py", eplan, "--shots", "1,3").stdout)
+        self.assertEqual([s["shot"] for s in scoped_rep["shots"]], [1, 3])
+        self.assertEqual(scoped_rep["warnings"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -33,9 +33,8 @@ def sample_clip_color(ffmpeg, ffprobe, source, start, duration, work, tag):
     times = [0.0] if is_still else [
         round(start + duration * f, 3) for f in (0.15, 0.5, 0.85)
     ]
-    vf = "scale=240:-2"
-    if hdr:
-        vf = f"colorspace=all=bt709:iall=bt2020:fast=1,{vf}"
+    base_vf = "scale=240:-2"
+    vf = f"colorspace=all=bt709:iall=bt2020:fast=1,{base_vf}" if hdr else base_vf
 
     lumas, stds, warmths = [], [], []
     for idx, t in enumerate(times):
@@ -48,8 +47,12 @@ def sample_clip_color(ffmpeg, ffprobe, source, start, duration, work, tag):
                 cmd += ["-ss", str(t), "-i", str(source)]
         else:
             cmd += ["-i", str(source)]
-        cmd += ["-map", f"0:{video['index']}", "-frames:v", "1", "-vf", vf, "-q:v", "4", str(out)]
-        subprocess.run(cmd, check=True)
+        base_args = [*cmd, "-map", f"0:{video['index']}", "-frames:v", "1"]
+        res = subprocess.run([*base_args, "-vf", vf, "-q:v", "4", str(out)], capture_output=True)
+        if res.returncode != 0 and hdr:
+            subprocess.run([*base_args, "-vf", base_vf, "-q:v", "4", str(out)], check=True)
+        elif res.returncode != 0:
+            raise subprocess.CalledProcessError(res.returncode, res.args, res.stdout, res.stderr)
         with Image.open(out) as im:
             rgb = im.convert("RGB")
             stat = ImageStat.Stat(rgb)
@@ -96,11 +99,36 @@ def merge_grade(base_spec, delta):
     return out
 
 
+def parse_shot_filter(spec, total_shots):
+    """Parse 1-based shot selector like '1-5' or '1,3,5-8' into a set of shot indices."""
+    selected = set()
+    for part in spec.split(","):
+        token = part.strip()
+        if not token:
+            continue
+        if "-" in token:
+            lo_s, hi_s = token.split("-", 1)
+            lo, hi = int(lo_s), int(hi_s)
+            if lo < 1 or hi < lo or hi > total_shots:
+                raise ValueError(f"Shot range '{token}' is out of bounds (1..{total_shots}).")
+            selected.update(range(lo, hi + 1))
+        else:
+            idx = int(token)
+            if not (1 <= idx <= total_shots):
+                raise ValueError(f"Shot index {idx} is out of bounds (1..{total_shots}).")
+            selected.add(idx)
+    if not selected:
+        raise ValueError("--shots did not select any valid shot indices.")
+    return selected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plan", type=Path, help="Input cut.json plan")
     parser.add_argument("--reference", type=int,
                         help="1-based reference shot index (default: median-luma shot)")
+    parser.add_argument("--shots",
+                        help="Optional 1-based shot indices/ranges to match together, e.g. '1-5' or '1,3,6-9'")
     parser.add_argument("--strength", type=float, default=0.65,
                         help="Matching strength between 0.1 and 1.0 (default: 0.65)")
     parser.add_argument("--write", type=Path,
@@ -117,11 +145,14 @@ def main():
         shots = plan.get("shots", [])
         if not shots:
             raise ValueError("cut.json contains no shots.")
+        allowed = parse_shot_filter(args.shots, len(shots)) if args.shots else None
 
         measurements = {}
         with tempfile.TemporaryDirectory(prefix=".match-") as tmp:
             work = Path(tmp)
             for idx, shot in enumerate(shots, 1):
+                if allowed is not None and idx not in allowed:
+                    continue
                 if "card" in shot or "collage" in shot or "source" not in shot:
                     continue
                 src = (plan_dir / shot["source"]).resolve(strict=True)
@@ -144,6 +175,15 @@ def main():
             ref_idx = min(measurements, key=lambda i: abs(measurements[i]["luma"] - median_luma))
             ref = measurements[ref_idx]
 
+        luma_vals = [m["luma"] for m in measurements.values()]
+        luma_span = round(max(luma_vals) - min(luma_vals), 3)
+        warnings = []
+        if luma_span >= 0.42 and args.shots is None:
+            warnings.append(
+                f"Large luma span across shots ({min(luma_vals):.2f}..{max(luma_vals):.2f}); "
+                "this edit likely mixes bright daylight and dim/night scenes. Consider matching per lighting scene with --shots or lowering --strength (0.35-0.45)."
+            )
+
         # Determine the plan's baseline grade so merged per-shot grades preserve the chosen style.
         from styles import resolve_style
         base_grade = resolve_style(plan)["grade"]
@@ -162,6 +202,8 @@ def main():
             "reference_shot": ref_idx,
             "reference_source": shots[ref_idx - 1]["source"],
             "reference_stats": ref,
+            "luma_span": luma_span,
+            "warnings": warnings,
             "shots": report_shots,
         }
         if args.write is not None:

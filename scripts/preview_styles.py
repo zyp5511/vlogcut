@@ -41,22 +41,23 @@ def extract_preview_source(ffmpeg, ffprobe, media_path, at, work):
         raise ValueError(f"No video or image stream found in {media_path.name}.")
     is_still = src.suffix.lower() in STILLS
     frame = work / "source_frame.png"
-    vf = []
-    if is_hdr_video(video):
-        vf.append("colorspace=all=bt709:iall=bt2020:fast=1")
-    cmd = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
+    hdr = is_hdr_video(video)
+    base_cmd = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
     if not is_still:
         if video.get("codec_name") == "hevc":
-            cmd += ["-i", str(src), "-ss", str(at)]
+            base_cmd += ["-i", str(src), "-ss", str(at)]
         else:
-            cmd += ["-ss", str(at), "-i", str(src)]
+            base_cmd += ["-ss", str(at), "-i", str(src)]
     else:
-        cmd += ["-i", str(src)]
-    cmd += ["-map", f"0:{video['index']}", "-frames:v", "1"]
-    if vf:
-        cmd += ["-vf", ",".join(vf)]
-    cmd.append(str(frame))
-    subprocess.run(cmd, check=True)
+        base_cmd += ["-i", str(src)]
+    base_cmd += ["-map", f"0:{video['index']}", "-frames:v", "1"]
+    if hdr:
+        res = subprocess.run([*base_cmd, "-vf", "colorspace=all=bt709:iall=bt2020:fast=1", str(frame)],
+                             capture_output=True)
+        if res.returncode != 0 or not frame.is_file() or frame.stat().st_size == 0:
+            subprocess.run([*base_cmd, str(frame)], check=True)
+    else:
+        subprocess.run([*base_cmd, str(frame)], check=True)
     frame_info = probe(ffprobe, frame)["streams"][0]
     return frame, int(frame_info["width"]), int(frame_info["height"])
 
@@ -156,8 +157,8 @@ def main():
                         help="Comma-separated built-in styles (or 'none' when using --custom only)")
     parser.add_argument("--custom", type=Path,
                         help="Optional JSON file with one or more custom style specs to include")
-    parser.add_argument("--title", default="Santa Cruz", help="Sample caption title")
-    parser.add_argument("--subtext", default="FRIDAY · DUSK", help="Sample caption subtext")
+    parser.add_argument("--title", default="Day One", help="Sample caption title")
+    parser.add_argument("--subtext", default="STYLE PREVIEW", help="Sample caption subtext")
     args = parser.parse_args()
 
     try:

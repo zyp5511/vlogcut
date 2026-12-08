@@ -7,12 +7,12 @@ Do not force every trip into one default look. Once you have sampled the footage
 Show, don't just describe. Generate a visual lookbook on a real hero shot from the user's trip:
 
 ```bash
-python3 scripts/preview_styles.py /path/to/hero.mov --at 1.5 --out /path/to/review/lookbook.png
+python3 scripts/preview_styles.py /path/to/hero.mov --at 1.5 --title "Your Place" --subtext "DAY 1" --out /path/to/review/lookbook.png
 # Include one or more custom-discovered aesthetics alongside presets:
-python3 scripts/preview_styles.py /path/to/hero.mov --at 1.5 --custom custom_look.json --out /path/to/review/lookbook.png
+python3 scripts/preview_styles.py /path/to/hero.mov --at 1.5 --title "Your Place" --subtext "DAY 1" --custom custom_look.json --out /path/to/review/lookbook.png
 ```
 
-Present a concise menu tailored to the user's footage alongside the lookbook:
+Present a concise menu tailored to the user's footage alongside the lookbook, **and pause for the user's pick before polishing the full timeline** (unless the user explicitly asked for one-shot end-to-end delivery—in which case still save `review/lookbook.png`, apply your recommended style, and include the lookbook in the delivery summary so they can switch looks in one follow-up):
 
 1. **Recommend one built-in style** based on the footage's light, pacing, and mood, explaining *why* in one sentence.
 2. **Show the other built-in directions** so the user can pick or mix components (for example, `airy` paper margins with `grade: "none"`).
