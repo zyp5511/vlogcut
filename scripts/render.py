@@ -6,13 +6,14 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 from captions import caption_overlay, parse_srt, render_card_overlay, render_insert_overlay
 from finish import (
     apply_master_leveling, compose_parts, cue_options, infer_cue_role,
-    number, soundtrack_options, transition_overlaps,
+    number, soundtrack_options, stem_output, transition_overlaps,
 )
 from styles import (
     denoise_filter_expr, grade_filters, normalize_denoise,
@@ -117,6 +118,9 @@ def has_ffmpeg_filter(ffmpeg, name):
     return f" {name} " in out
 
 
+DESHAKE = ["deshake=rx=16:ry=16:edge=mirror:blocksize=8", "crop=iw/1.04:ih/1.04"]
+
+
 def stabilize_filters(ffmpeg, source, shot, decode_start, length, work):
     """Build video stabilization filters (vidstab two-pass if installed, else deshake)."""
     spec = shot.get("stabilize")
@@ -137,7 +141,7 @@ def stabilize_filters(ffmpeg, source, shot, decode_start, length, work):
             "-f", "null", "-",
         ], check=True)
         return [f"vidstabtransform=input='{trf}':smoothing={smoothing}:optzoom=1:interpol=bicubic"]
-    return ["deshake=rx=16:ry=16:edge=mirror:blocksize=8", "crop=iw/1.04:ih/1.04"]
+    return DESHAKE
 
 
 def video_filtergraph(video_in, framing, matte_spec, grade_spec, canvas, frames,
@@ -524,7 +528,22 @@ def encode_shot(ffmpeg, ffprobe, source, shot, canvas, destination, font_path=No
              "-map_metadata", "-1", "-af", af,
              "-t", length, "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
              "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", str(destination)]
-    subprocess.run(args, check=True)
+    if not stab_chain or not stab_chain[0].startswith("vidstabtransform="):
+        subprocess.run(args, check=True)
+        return frames
+
+    # Some FFmpeg builds write a motion file that their second pass cannot parse.
+    # Retry only that failure, once, keeping the timing, captions and audio graph.
+    result = subprocess.run(args, stderr=subprocess.PIPE)
+    if result.returncode:
+        if (b"Cannot parse localmotion" not in result.stderr
+                and b"error while preprocessing transforms" not in result.stderr):
+            sys.stderr.write(result.stderr.decode(errors="replace"))
+            result.check_returncode()
+        print("Unreadable vidstab data. Retrying this shot with deshake.", file=sys.stderr)
+        destination.unlink(missing_ok=True)
+        args[args.index("-filter_complex") + 1] = graph.replace(stab_chain[0], ",".join(DESHAKE), 1)
+        subprocess.run(args, check=True)
     return frames
 
 
@@ -778,7 +797,10 @@ def build_declarative_audio_cues(shots, shot_sources, shot_audio_info, frame_cou
     return cues, paths, seam_in, seam_out
 
 
-def render(plan_file, output, no_music=False):
+def render(plan_file, output, no_music=False, music_stem=None):
+    if music_stem is not None and no_music:
+        raise ValueError("--music-stem requires a scored render.")
+    stem = stem_output(music_stem)
     if output.suffix.lower() != ".mp4" or output.is_symlink():
         raise ValueError("The output must be a regular .mp4 path.")
     plan = json.loads(plan_file.read_text(encoding="utf-8"))
@@ -916,7 +938,7 @@ def render(plan_file, output, no_music=False):
                 tracks = soundtrack_options(
                     entries[0], path, total_seconds, durations[path],
                     ffmpeg=ffmpeg, audio_cfg=audio_cfg,
-                    has_location_audio=has_location_audio,
+                    has_location_audio=has_location_audio, split_music=bool(stem),
                 )
             else:
                 merged_entries = []
@@ -937,7 +959,7 @@ def render(plan_file, output, no_music=False):
                     merged_entries, merged_paths, total_seconds,
                     [durations[path] for path in merged_paths],
                     ffmpeg=ffmpeg, audio_cfg=audio_cfg,
-                    has_location_audio=has_location_audio,
+                    has_location_audio=has_location_audio, split_music=bool(stem),
                 )
         elif audio_cfg.get("master_limiter"):
             peak_db = float(audio_cfg.get("true_peak_db", -1.0))
@@ -946,11 +968,13 @@ def render(plan_file, output, no_music=False):
                 "-af", f"alimiter=limit={limit:.6f}:attack=5:release=50:level=disabled",
                 "-map", "0:v:0", "-map", "0:a:0",
             ]
+        if stem and not has_music_role:
+            raise ValueError("--music-stem requires a music cue.")
         pre_master = work / "pre_master.mp4" if audio_cfg.get("master_lufs") is not None else base
         subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "concat",
                         "-i", str(manifest), *tracks, "-map_metadata", "-1",
                         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                        str(pre_master)], check=True)
+                        str(pre_master), *stem], check=True)
         if pre_master != base:
             if not apply_master_leveling(ffmpeg, pre_master, base, audio_cfg, has_music=has_music_role):
                 os.replace(pre_master, base)
@@ -984,8 +1008,9 @@ if __name__ == "__main__":
         "--no-music", action="store_true",
         help="Omit music cues (keeping dialogue, narration, and SFX) to export a platform-ready master for Douyin/Xiaohongshu/Reels",
     )
+    parser.add_argument("--music-stem", type=Path, help="New aligned music-only review WAV before final mastering")
     args = parser.parse_args()
     try:
-        render(args.plan.resolve(strict=True), args.output.absolute(), no_music=args.no_music)
+        render(args.plan.resolve(strict=True), args.output.absolute(), no_music=args.no_music, music_stem=args.music_stem)
     except (OSError, KeyError, ValueError, TypeError, ZeroDivisionError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"Rendering failed. {exc}\n")

@@ -1,6 +1,38 @@
 # Music Direction, Scoring, and Mixing
 
-Music is half of a vlog's emotional weight—and the fastest way to make a good cut feel generic if chosen or mixed carelessly. Treat music with the same craft as picture: align on taste and destination first, inspect the track's real structure before placing it, shape entries and endings around the story, and verify loudness and dialogue clarity in the export.
+Follow [the available audio review route](audio-review.md) throughout. Match the music to the scene, then verify the effect in the export.
+
+## Plan the score from the rough cut
+
+Listen once across scene boundaries with location sound alone. In the existing edit notes mark the time and action where the mood changes, what the viewer should hear first there, and where the next cue can enter. Use those marks when proposing music. Carry the decisions into cue timings, levels and `note` in `cut.json`.
+
+For example, let a departure gather momentum, bring the music out before a companion starts a joke, hold through the answer and the laugh, then let the next movement invite it back. Keep a continuous cue across a change of city if the feeling continues. A single quiet scene can be the emotional high point. Fit the arc to the material.
+
+Review the exported joins at normal speed. Check the line before the music drops and the response before it returns. Listen for rhythmic clicks, repeated voices or conspicuous loops under held photos. Use a clean stretch of room tone from the scene or a shorter tail. Locate a loudness warning on the timeline before changing the mix. Preserve a deliberate decay when the preceding words remain clear.
+
+## Audition music against picture
+
+**Read the scene before the catalog.** Play the unscored rough cut. Mark a few precise times where the picture changes meaning, including movement within shots. Name the sound that would help, such as a hesitant pickup before a leap, a bass entrance when the horizon opens or a phrase ending before a reply. Note which words, laughs and pauses must remain clear. Listen separately for crowd noise or wind triggering the music ducking. Lower only distracting stretches with the relevant shot or SFX `gain_db` or `levels` and check the unscored render again.
+
+**Give the scene a real choice.** Honor a specified song or reference first. Otherwise shortlist genuinely different performances, usually two or three when available. Search by the desired instrument, pulse or arrangement. For example, try a plucked melody with light percussion, a syncopated guitar or a sustained line. Draw from usable local tracks or licensed catalogs. When using the finder, `python3 scripts/find_music.py search --vibe editorial --query "plucked strings" --diverse-artists` surfaces different artists first. Check rights before use. A preset, title, BPM or search score only narrows the search. Listen for a distinctive phrase, how the sound develops and whether its character belongs with these people.
+
+**Put each excerpt on the same scene.** Use a clean unscored export with the actual location mix. Include the lead-in, payoff and exit. Use the same approximate music loudness across candidates. Keep the performance and the picture fixed while choosing. For a requested track, audition different passages if needed. Compare the emotional effect, whether a specific musical event supports an action and what words or sounds disappear. Reject a catchy passage if the scene feels like an unrelated advertisement, or if the melody steals a reply. Leave a passage unscored when the original sound carries it better. Keep candidate files in the work area and present the strongest fit.
+
+```bash
+python3 scripts/audition_music.py rough.mp4 music/song.mp3 --plan rough.cut.json \
+  --window 40 60 --cue 43 58 --sync 46 12 --sync 52 18.12 \
+  --target-lufs -21 --out review/phrase.mp4 > review/phrase.json
+```
+
+All times are seconds. Window and cue bounds use the full rough timeline. Each `--sync` pairs a picture time with a heard accent's time in the music file. The first pair determines the source in-point. Additional pairs report predicted `offset_ms` (positive means late). Here the phrase starts at source 9 s, and its second accent arrives 120 ms late. `--plan` supplies the style and mixing settings. The preview uses the sound already in the rough cut and does not redo final mastering.
+
+**Check the whole musical phrase.** A spot check can test a hit. For energy and momentum, review through the buildup, groove, a real lift and the next handoff to location sound. If the cue disappears just as it opens up, start earlier, carry the pulse across cuts and ease it under the exchange. Use a stronger performance or later section with bass, rhythm and melodic movement when the cue stays flat. Leave a foreground passage where the music can lead. Keep a natural ending rather than repeating a short loop. A longer preview or higher master gain alone will not fix an underdeveloped cue.
+
+**Inspect the delivered balance.** Export an aligned WAV with `--music-stem` and [inspect the music and mix together](audio-review.md#produce-portable-local-evidence). Compare planned cue length to the audible section after fades and ducking. Check if crowd or wind keeps suppressing the groove. Respect intentional silences and dialogue. Keep fixed durations and loudness thresholds out of creative decisions.
+
+**Correct the right thing.** If all accents lead or lag together, move the music in-point. If the gap grows, try a better-spaced phrase. For steady music, when the source allows edits, a small pitch-preserving tempo adjustment can help. Divide the interval between source accents by the interval between picture events. In the example, try `--speed 1.02` (6.12 / 6) with a fresh output. Listen for artifacts. Leave speech and human reactions at natural speed. For loose or rubato playing, follow audible swells, breaths and cadences. Automatic beats assume a regular pulse and estimated bar positions.
+
+**Confirm in the actual export.** Copy the chosen JSON `cue` into `music.cues`, resolve its source relative to the cut plan, add credits and use `note` to record the supported action and intended timing. Recheck after picture edits. Play through the first accent, a later movement and the return to live sound. Verify what actually lands against the exported frames, using the decoded audio waveform for tight hits. The timing report describes planned placement. Deliberate anticipation or a held reaction can work better than a simultaneous cut.
 
 ## 1. Align on music direction before picking a track
 
@@ -8,8 +40,8 @@ Before downloading or placing music, clarify three things (or recommend a clear 
 
 1. **Where will the vlog live?**
    - **Local share / WeChat / YouTube / personal archive:** Source a licensed or openly licensed local audio file (via `scripts/find_music.py` or the user's own music) and mix it directly into the MP4.
-   - **Douyin / Xiaohongshu / Instagram Reels (dual-master workflow):** **Always render and deliver a scored `final.mp4`** (with real music + live sound/narration) so the user can actually watch and judge the vlog's rhythm and emotion; then **additionally** export `platform-master.mp4 --no-music` (strips only `role: "music"` cues while preserving L/J-cut dialogue, narration, SFX, rumble filtering, and `-15 LUFS` mastering) alongside the exact song title, artist/version, and in-point so the user adds the official trending song in-app with zero copyright mute. **Never ship a 100%-silent `--no-music` file as the sole `final.mp4`**, especially on stills-only or silent footage.
-2. **Does the user already have a track, playlist, or mood in mind?** Ask if they have a local song, artist reference, or vibe they love before searching stock catalogs.
+   - **Douyin / Xiaohongshu / Instagram Reels (dual-master workflow):** **Always render and deliver a scored `final.mp4`** (with real music + live sound/narration) so the user can actually watch and judge the vlog's rhythm and emotion; then **additionally** export `platform-master.mp4 --no-music` (strips only `role: "music"` cues while preserving L/J-cut dialogue, narration, SFX, rumble filtering, and `-15 LUFS` mastering) alongside the exact song title, artist/version, and in-point so the user adds the official trending song in-app where available for their account. **Never ship a 100%-silent `--no-music` file as the sole `final.mp4`**, especially on stills-only or silent footage.
+2. **Which direction fits the user?** Check the current brief and [confirmed preferences](style-presets.md#reuse-confirmed-preferences) for a track, mood or reference. Propose any open choice at the existing style checkpoint.
 3. **How much real speech and live sound does the cut have?** Dialogue-heavy friend trips need sparse instrumental textures that step aside; scenic photo stories or travel montages can carry richer arrangements or melodic hooks.
 
 ## 2. Match music taste to visual style
@@ -69,10 +101,10 @@ Use what the analysis tells you:
 
 1. **Let real sound open the door.** Avoid starting wall-to-wall music at `0.0s` by default. Give the first 1–3 seconds to a real ambient hook—waves, rain, train doors, coffee pouring, a friend's opening line—then bring the music in cleanly on the first cut or emotional turn (or let a sparse solo intro enter softly underneath).
 2. **Score in chapters and let the timeline breathe.** One flat track at constant volume feels like wallpaper. Drop the music out completely for an intimate exchange, a funny punchline, or vivid live sound (street music, sizzling food, group singing), then bring it back—or enter a second cue—when the next chapter opens. Silence makes the music's return feel earned.
-3. **Align musical energy with the story arc.** Map the track's `intro` to establishing shots, `groove` to travel/everyday movement, `peak` to the visual or emotional highlight, and `valley`/`outro` to the quiet wind-down.
-4. **Cut with the beat in montages, cut with emotion in dialogue.** In scenic or photo-story runs, align major cuts to `is_downbeat: true` timestamps from `analyze_music.py`. In dialogue scenes, never chop a sentence or laugh just to hit a drumbeat—let the human exchange lead and let `auto_duck` + `voice_carve_db` keep the music supportive.
-5. **Earn the ending—never chop off mid-phrase with a lazy 0.5s fade.** Choose one of three real endings:
-   - **Tail-splice ending (best default):** Splice the track's genuine `outro` onto the final downbeat using two overlapping `qsin` cues (`target_plan.tail_splice`) so the last chord resolves with the final image.
+3. **Follow the changes you heard in the rough cut.** Match the track's phrases to the action. Let music recede completely when a voice, a pause or the sound of the place carries the moment. A new chapter can begin under the same cue.
+4. **Sync selectively.** Check `is_downbeat` against the track by ear. Let some shots cross a bar line and use a musical change to support a meaningful action. Keep whole sentences and laughs. Use `auto_duck` and `voice_carve_db` to give them space.
+5. **Score the [chosen ending](story-selection.md#choose-the-ending).** Find the moment the action or exchange resolves in the rough cut, then fit the last musical phrase around it. Leave space for the final reply or natural sound.
+   - **Tail-splice ending:** Splice the track's genuine `outro` onto the final downbeat using two overlapping `qsin` cues (`target_plan.tail_splice`) so the last chord resolves with the final image.
    - **Button ending:** Land the closing still or cut to black right on a clean downbeat or resonant final note.
    - **Early fade under ambience:** Fade the music out gently (`fade_out: 2.0–3.5`, `fade_curve: "qsin"`) 2–4 seconds *before* the end so the vlog closes on real laughter, footsteps, or wind.
 
@@ -87,7 +119,7 @@ When a `style` preset is set, `render.py` automatically runs pure-CPU bus-separa
 - **Cue roles:** Mark each entry in `music.cues` with `"role": "music" | "dialogue" | "narration" | "sfx"` so carried L/J-cut dialogue and voiceover join the speech bus and trigger ducking, while SFX stay crisp and un-ducked.
 - **Declarative J-cut & L-cut:** Put `"audio_in": -0.6` (sound enters `0.6s` early) or `"audio_out": 0.8` (sound carries `0.8s` past the picture cut) directly on any audible shot—`render.py` automatically crossfades the seam, routes the extension through the speech bus so music ducks around it, and preserves it in `--no-music` and FCPXML exports.
 - **Light phone denoise & anti-silence room-tone:** Set `"location_denoise": "light"` (or `"medium"`, overridable per shot with `"denoise": false` for rain/ocean waves) in `audio` for pure-FFmpeg `afftdn` cleanup, and `"room_tone_tail": 0.8` to fade real trailing ambience gently into following silent stills or chapter cards.
-- **Short tracks:** Set `"loop": true` (and optional `"loop_crossfade": 1.0`) when a short bed needs seamless equal-power looping.
+- **Short tracks:** Choose a repeatable musical passage without distinctive speech or foreground sounds. Set `"loop": true` (and optional `"loop_crossfade": 1.0`) when a short bed needs seamless equal-power looping.
 - **Live musical footage:** Set `"highpass_hz": 0` on an individual shot if a live performance needs untouched sub-bass.
 
 After rendering, always inspect `audio.loudness`, `audio.clipping_risk`, and `audio.warnings` in `check_cut.py`'s `index.json`—and listen to the opening entry, the loudest dialogue transition, the music recovery after speech, and the final 5 seconds.

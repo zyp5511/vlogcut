@@ -65,6 +65,24 @@ class VlogcutTests(unittest.TestCase):
             self._run_script("check_cut.py", self.demo / f"{name}.cut.json", mp4,
                              "--out", self.work / f"check-{name}")
 
+    def test_review_single_take_through_last_frame(self):
+        plan = {"width": 320, "height": 180, "fps": 24,
+                "shots": [{"source": "angle-a-audio.mp4", "duration": 1.0}]}
+        pfile = self.demo / "single.cut.json"
+        pfile.write_text(json.dumps(plan), encoding="utf-8")
+        movie = self.work / "single.mp4"
+        review = self.work / "check-single"
+        self._run_script("render.py", pfile, movie)
+        self._run_script("check_cut.py", pfile, movie, "--out", review)
+        report = json.loads((review / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["cuts"], [])
+        frames = report["ending_frames"]
+        self.assertEqual([frames[key]["frame_index"] for key in ("start", "middle", "last")],
+                         [0, 11, 23])
+        for frame in frames.values():
+            self.assertTrue((review / frame["image"]).is_file())
+        self.assertAlmostEqual(frames["last"]["seconds"], 23 / 24, places=4)
+
     def test_speed_pan_collage_and_custom_taste_render(self):
         plan = {
             "width": 640, "height": 360, "fps": 24,
@@ -104,6 +122,14 @@ class VlogcutTests(unittest.TestCase):
         pfile.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
         self._run_script("render.py", pfile, mp4)
         self._run_script("check_cut.py", pfile, mp4, "--out", self.work / "check-rich")
+        report = json.loads((self.work / "check-rich/index.json").read_text(encoding="utf-8"))
+        closing = report["ending_frames"]
+        last_cut = report["cuts"][-1]
+        self.assertEqual(closing["start"], last_cut["frames"]["after"])
+        self.assertGreater(closing["middle"]["seconds"], closing["start"]["seconds"])
+        self.assertEqual(closing["last"]["frame_index"], report["frames"] - 1)
+        self.assertEqual(closing["last"]["frame_index"] - closing["start"]["frame_index"] + 1,
+                         2 * plan["fps"] - last_cut["overlap_frames"])
 
         # Export to FCPXML and validate structure
         fcpxml = self.work / "rich.fcpxml"

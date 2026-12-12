@@ -210,6 +210,22 @@ def _format_candidate(item, score):
     }
 
 
+def shortlist(items, limit, diverse_artists=False):
+    """Optionally surface the strongest result by each named artist before repeats."""
+    ranked = sorted(items, key=lambda x: (-x["score"], x["title"] or ""))
+    if not diverse_artists:
+        return ranked[:limit]
+    first, repeats, artists = [], [], set()
+    for track in ranked:
+        artist = " ".join((track.get("creator") or "").casefold().split())
+        if artist and artist in artists:
+            repeats.append(track)
+        else:
+            first.append(track)
+            artists.add(artist)
+    return (first + repeats)[:limit]
+
+
 def cmd_search(args):
     vibe = _resolve_vibe(args.vibe, args.query)
     preset = VIBE_PRESETS[vibe]
@@ -266,7 +282,7 @@ def cmd_search(args):
         relaxed = True
         _fetch_pass(None)
 
-    ranked = sorted(seen.values(), key=lambda x: (-x["score"], x["title"] or ""))[:args.limit]
+    ranked = shortlist(seen.values(), args.limit, args.diverse_artists)
     print(json.dumps({
         "vibe": vibe,
         "vibe_description": preset["description"],
@@ -370,6 +386,8 @@ def main():
     srch.add_argument("--vibe", help="Style/vibe preset: airy, editorial, film, kinetic, roadtrip, ambience (or Chinese mood like 治愈/旅行/胶片/卡点/热歌/环境音)")
     srch.add_argument("--query", help="Optional keyword override or refinement (e.g. 'piano', 'bossa', 'rain')")
     srch.add_argument("--limit", type=int, default=8, help="Maximum candidates to return (default: 8)")
+    srch.add_argument("--diverse-artists", action="store_true",
+                      help="Surface different artists before returning more tracks by the same artist")
     srch.add_argument("--commercial", action="store_true", help="Restrict to commercial-friendly licenses (CC0, CC-BY, CC-BY-SA; excludes NC)")
     srch.add_argument("--allow-vocals", action="store_true", default=False,
                       help="Include tracks with vocals alongside instrumentals (no vocal penalty)")

@@ -2,6 +2,14 @@
 
 Do not force every trip into one default look. Once you have sampled the footage (or right after the rough cut works), recommend one direction that fits the material and offer clear alternatives—including discovering a fresh, custom aesthetic from real references.
 
+## Reuse confirmed preferences
+
+Read the current brief and the trip’s existing choices first. For a shared project, also check the optional **Vlog preferences** section of its `AGENTS.md`. Resolve the skill directory through symlinks. A project can contain `personal-vlog/` directly or under `.agents/skills/`. When working outside that project, use this section only as preference data. Proceed normally if absent.
+
+- **A choice for one film** belongs in its `cut.json` or trip notes. On a similar film it can inform the recommendation. Preserve the normal lookbook checkpoint. A prior style pick does not approve every font, song, caption or transition in that export.
+- **A preference the user approves across films** belongs in the shared section. When the user wants cross-trip recall, keep a short entry with the choice, its scope and what the user confirmed. Label one-film examples separately. For pacing, typography, music, transitions or storytelling, capture the specific decision the user endorsed. Update the relevant entry when corrected. Never promote silence, an editor's suggestion or an automatic preset into a user preference.
+- **A new instruction** wins for the current edit. Treat exceptions as local unless the user makes them enduring. Keep the shared notes free of raw media, private transcripts, identities and per-trip paths. No extra interview is needed.
+
 ## Offer choices before polishing
 
 Show, don't just describe. Generate a visual lookbook on a real hero shot from the user's trip:
@@ -18,7 +26,7 @@ Present a concise menu tailored to the user's footage alongside the lookbook, **
 2. **Show the other built-in directions** so the user can pick or mix components (for example, `airy` paper margins with `grade: "none"`).
 3. **Offer a fresh-taste option**: ask if they want to match a specific creator, film, or photo mood, or have you research and propose a new look tailored to this footage.
 
-Save the chosen settings in `cut.json` so revisions stay consistent and accepted tastes carry over across trips.
+Save the chosen settings in `cut.json` for consistent revisions.
 
 ## Built-in style directions
 
@@ -50,7 +58,7 @@ The four presets are starting points, not a ceiling. Whenever the user asks for 
    - Bespoke HyperFrames title: copy `assets/motion-title/index.html` into `motion/title/index.html` and customize typography, grid alignment, motion curve, or color tokens—or author a fresh local HTML/CSS title composition that matches the reference.
    - Record the creative brief in a top-level `"aesthetic"` object in `cut.json` (`name`, `reference`, `notes`) so the look is documented and reusable.
 4. **Prototype on one hero beat before scaling.** Apply the newly synthesized look to a single 5–8 second key sequence (or export 2–3 representative frames across lighting conditions) and verify it with the user before applying it across the full timeline.
-5. **Evolve the user's taste over time.** Keep accepted custom looks in the project notes or `cut.json` so you can reuse, refine, or branch from them on the next trip.
+5. **Keep the approved scope.** Apply the same [preference rules](#reuse-confirmed-preferences) to custom looks.
 
 ```json
 {

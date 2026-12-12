@@ -22,9 +22,33 @@ Keep a one-line note for each candidate in the existing trip notes or edit plan.
 
 Give the editor the relevant dates and key originals, including what happened in the later days. Use a separate list for each cut. Judge completeness by the story viewers can see and note why each candidate was selected.
 
+## Follow the story through the middle
+
+Ask what the people in this footage might want to remember years later. Put a tentative answer in one sentence in the existing edit notes. Test it against the originals. A shared album can contain different outings or different groups. Establish any connection before presenting them as a single trip.
+
+- **Trace a change.** Mark source times or photo IDs for the setup, change and result. For example, a child watches someone knead dough, tries it with help, then hands over the first bun. The handoff matters because we saw the attempt. A changing landscape can also carry a story. Use a recurring detail only when it gains meaning. Let an episodic album stay episodic when that is what the material supports.
+- **Select across scenes.** Review every relevant date. Keep a stop when it advances the action, reveals a relationship, grounds a change of place or gives a needed pause. Try lifting a scenic detour from the sequence. If the next scene still makes sense and the mood survives, give that time to a stronger moment or shorten the film. Retain places the user requested and preserve the true order of events.
+- **Review the joins.** If a place name vanishes before it can be read, merge redundant views or drop an optional stop. For a required stop, leave enough time to see why it matters. Check the middle against the opener and the chosen ending in the assembled cut. If the connection depends on a title or narration, look again for the action or response that shows it.
+
+## Preserve real exchanges
+
+For any line, laugh or reaction moved across a cut, check its original context and what preceded it. Multiple files can cover one continuous exchange. Confirm continuity from sound, action or overlapping footage. A shared date, location or speaker alone cannot establish a reply.
+
+For reused speech and reactions, keep the source file, in-point and placement in the cut plan. Use the shot or cue `note` to explain the original context and the reuse. For a memory, make the return recognizable to a viewer through the original image or an established sound. Play the join without looking at the notes. If it creates a question and answer that never occurred, separate the excerpts, keep one with its original image, or use neutral ambience. An explanatory note alone cannot fix a misleading cut.
+
+## Choose the ending
+
+Ask what the opening makes viewers wait for. Look through the last day, the moments just after the main action and the strongest earlier reactions. Compare the available endings by what each one completes. A destination can finish the route while a glance, a reply or a quiet change in the scene finishes the story.
+
+- **Follow the people or action the viewer has come to care about.** If the opening asks someone to take a picture, a pair of portraits where the photographer finally joins the group can answer that request. A return to the opening landscape works when the viewer can now see what changed there. Keep a visual or spoken callback when it adds new meaning.
+- **Give the finish room.** Let the preceding shot signal the change of pace, show the result and leave time for the viewer to take it in. These can all happen in one continuous shot. Let a laugh finish, hold a photograph long enough to notice who joined, or cut on the punchline. Time the last sound to that choice. Use a closing line or fade only when it adds something the scene earns.
+- **Try stopping one beat earlier.** If the last image reopens the story or merely repeats it, move it earlier where chronology permits, or cut it. If the ending feels rushed, recover the missing action or response from adjacent footage before lengthening a hold. Keep the timing of real events honest. Make a reprise recognizable as a memory and avoid passing an earlier voice off as a live response.
+
+When the footage lacks a goodbye, close on the strongest completed moment it supports. Respect an intentional open ending. First watch the finish without a closing line. If a look, a laugh or the photograph already carries it, leave it there. Keep requested wording. For an added line, use a verified phrase or a detail specific to this film and distinguish editorial copy from a quote. Avoid inventing a reunion or attributing feelings to the people on screen.
+
 ## Select shots within a trip
 
 - Preserve what the audience needs on both sides of an action. Show who starts, who responds, and what happens as a result. Give a wide shot when the place matters, closer views for actions and reactions, and cutaways to what people were actually looking at. Keep reactions from different scenes in their real order.
 - Mark complete, meaningful lines, jokes, laughs, and the listener's answer in long recordings. **Never cut off genuine human banter, laughter, or a companion's reply just to linger on an empty path or scenery hold.** Choose the moment that shows progress from additional takes. Compare each person across stills from the same group, then ask whether the next still changes the action, relationship, or information. A line finishing, an action completing, or a meaningful silence can be worth a hold.
-- **Story completeness is not an itinerary checklist.** Do not pad a vlog with weak filler or unverified snapshots just to fill calendar gaps; keep the focus on moments that carry people, mood, or progression.
+- Protect the events and people the user asked to see. When the cut feels incomplete, look for a missing decision, response or consequence before restoring more places.
 - Review the opening, first scene change, story development, and actual ending in the exported MP4. Take timecodes from the export. Check that the first shots establish what people are doing. Check the midpoint of the first dissolve for an unintended impression of one location. Check whether mixed aspect ratios make the subject too small at the end. Adjust unclear moments from the selected originals and keep unresolved facts marked in the edit notes.

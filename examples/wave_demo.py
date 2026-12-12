@@ -3,6 +3,7 @@ import argparse
 from array import array
 import json
 import math
+import random
 from pathlib import Path
 import subprocess
 import sys
@@ -92,6 +93,61 @@ def write_score(path):
         audio.writeframes(samples.tobytes())
 
 
+def write_reply_score(path):
+    """A plucked call at the first wave, an answer at the second and a shared last chord."""
+    rate = 24000
+    mix = [0.0] * int(rate * DEMO_SECONDS)
+    rng = random.Random(11)
+
+    def pluck(at, midi, level, decay=4.0):
+        start = round(at * rate)
+        hz = 440 * 2 ** ((midi - 69) / 12)
+        for i in range(min(len(mix) - start, round(rate * 6 / decay))):
+            t = i / rate
+            a = math.tau * hz * t
+            env = min(1, t * 240) * math.exp(-decay * t)
+            overtones = .44 * math.sin(a * 2.002) + .22 * math.sin(a * 3.006)
+            mix[start+i] += level * env * (math.sin(a) + math.exp(-9*t) * overtones)
+
+    def beat(n):
+        return .075 + n * .34375
+
+    # Alternate a thumbed bass and a light upstroke. Leave room for the final chord.
+    for n, bass, chord in [(0, 43, (55, 59, 62)), (4, 40, (55, 59, 64)),
+                           (8, 36, (55, 60, 64)), (12, 43, (55, 59, 62)),
+                           (16, 45, (57, 60, 64)), (20, 38, (54, 57, 62))]:
+        pluck(beat(n), bass, .46, 3.1)
+        pluck(beat(n+2.65), bass+7, .21, 5)
+        for k, note in enumerate(chord):
+            pluck(beat(n)+k*.019, note, .14, 3.0)
+            pluck(beat(n+1.99)+k*.013, note, .17, 9.0)
+        for step in (0, 1.1, 2, 3.12):
+            onset = round(rate * beat(n+step))
+            for i in range(rate // 9):
+                t = i / rate
+                noise = rng.uniform(-1, 1) * (.11 if step == 2 else .035)
+                kick = .43 * math.sin(math.tau * (57*t - .55*math.exp(-95*t))) if step == 0 else 0
+                mix[onset+i] += min(1, t*500) * (noise*math.exp(-47*t) + kick*math.exp(-29*t))
+
+    for step, note in [(2.2, 62), (3.2, 64), (4, 67), (5.1, 71), (6, 74), (7.65, 71),
+                       (8, 69), (10, 67), (11.2, 64), (12, 71), (13.1, 74), (14, 79),
+                       (15.65, 74), (16, 76), (18.1, 72), (19, 71), (20, 69),
+                       (21.1, 67), (22, 66), (23.72, 62), (24, 69), (25.15, 66)]:
+        pluck(beat(step), note, .32, 3.4)
+    for k, note in enumerate((43, 50, 59, 62, 67, 74, 79)):
+        pluck(9.0 + k*.038, note, .32 if k in (0, 4, 6) else .17, 1.75)
+
+    delay = round(rate * .143)
+    for i in range(delay, len(mix)):
+        mix[i] += .13 * mix[i-delay]
+    samples = array("h", (round(26000 * math.tanh(x)) for x in mix))
+    if sys.byteorder == "big":
+        samples.byteswap()
+    with wave.open(str(path), "wb") as audio:
+        audio.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+        audio.writeframes(samples.tobytes())
+
+
 def cut(at, follow_reply):
     portrait = {"source": "angle-b.mp4", "start": at, "duration": TAKE_SECONDS - at, "audio": "mute"}
     if follow_reply:
@@ -104,7 +160,7 @@ def cut(at, follow_reply):
             portrait,
             {"source": "together.png", "duration": DEMO_SECONDS - TAKE_SECONDS, "audio": "mute"},
         ],
-        "music": {"cues": [{"source": "score.wav", "at": 0, "start": 0,
+        "music": {"cues": [{"source": "reply.wav" if follow_reply else "score.wav", "at": 0, "start": 0,
                            "duration": DEMO_SECONDS, "gain_db": -4, "fade_out": 0.85}]},
     }
 
@@ -121,6 +177,7 @@ def main():
     person(draw, 359, 178, -1, "#92524f", 8, 4.20)
     image.save(output / "together.png")
     write_score(output / "score.wav")
+    write_reply_score(output / "reply.wav")
     for name, plan in (("before", cut(6.5, False)), ("after", cut(3.75, True))):
         (output / f"{name}.cut.json").write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
 

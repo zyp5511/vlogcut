@@ -273,6 +273,8 @@ def soundtrack_filters(music, audible, start=0, default_fade_curve="qsin", effec
                f"atrim=start_sample={first_sample}:end_sample={end_sample}", "asetpts=PTS-STARTPTS"]
     if abs(speed - 1.0) > 1e-4:
         filters += _atempo_chain(speed)
+        # Restore a fixed layout before splitting the music into ducking bands.
+        filters.append("aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo")
         filters += ["apad", f"atrim=end_sample={round(audible * 48000)}", "asetpts=PTS-STARTPTS"]
     if hp_hz > 0:
         filters.append(f"highpass=f={hp_hz:.1f}")
@@ -376,7 +378,7 @@ def _sidechain_duck_params(duck_cfg):
 
 
 def build_mix_options(entries, paths, duration, available, ffmpeg=None,
-                      audio_cfg=None, has_location_audio=True, legacy_single=False):
+                      audio_cfg=None, has_location_audio=True, legacy_single=False, split_music=False):
     """Build FFmpeg inputs and filter_complex for bus-separated mixing, auto-ducking, and limiting."""
     cfg = audio_cfg or {}
     default_curve = cfg.get("fade_curve", "qsin")
@@ -394,18 +396,20 @@ def build_mix_options(entries, paths, duration, available, ffmpeg=None,
 
     for i, (cue, path, source_duration) in enumerate(zip(entries, paths, available), 1):
         role = "music" if legacy_single else infer_cue_role(cue, path)
+        cue_speed = number(cue.get("speed", 1.0), "cue.speed")
+        if not 0.25 <= cue_speed <= 8:
+            raise ValueError("cue.speed must be between 0.25 and 8.0.")
         if legacy_single:
             at = 0.0
             start = number(cue.get("start", 0), "music.start")
             loop = bool(cue.get("loop", False))
             if start < 0:
                 raise ValueError("music.start must be nonnegative.")
-            audible = duration if loop else (min(duration, source_duration - start) if source_duration else duration)
+            audible = duration if loop else (min(duration, (source_duration - start) / cue_speed) if source_duration else duration)
         else:
             at = number(cue["at"], "cue.at")
             start = number(cue.get("start", 0), "cue.start")
             length = number(cue["duration"], "cue.duration")
-            cue_speed = number(cue.get("speed", 1.0), "cue.speed")
             loop = bool(cue.get("loop", False))
             if not 0 <= at < duration or start < 0 or length <= 0:
                 raise ValueError(f"Music cue {i} has a start time or duration outside the allowed range.")
@@ -415,7 +419,9 @@ def build_mix_options(entries, paths, duration, available, ffmpeg=None,
         if round(audible * 48000) < 1:
             raise ValueError(f"Music cue {i} has no usable audio samples.")
 
-        measure_dur = min(audible, source_duration - start) if source_duration else audible
+        # Match the source span consumed by soundtrack_filters before tempo conversion.
+        span = audible * (1.0 if loop else cue_speed)
+        measure_dur = min(span, source_duration - start) if source_duration else span
         gain_db = resolve_cue_gain(cue, path, cfg, ffmpeg, start=start, audible=measure_dur, role=role)
         label = f"[cue{i}]"
         inputs += ["-i", str(path)]
@@ -526,6 +532,13 @@ def build_mix_options(entries, paths, duration, available, ffmpeg=None,
     else:
         final_inputs.append(speech_bus)
 
+    if split_music:
+        if not music_labels:
+            raise ValueError("A music stem requires at least one music cue.")
+        # Split after speech ducking and EQ, before summing in effects and mastering.
+        graph.append(f"{final_inputs[-1]}asplit=2[score_to_mix][score_reference]")
+        final_inputs[-1] = "[score_to_mix]"
+
     if sfx_labels:
         if len(sfx_labels) == 1:
             graph.append(
@@ -560,19 +573,29 @@ def build_mix_options(entries, paths, duration, available, ffmpeg=None,
 
 
 def soundtrack_options(music, source, duration, available, ffmpeg=None,
-                       audio_cfg=None, has_location_audio=True):
+                       audio_cfg=None, has_location_audio=True, split_music=False):
     return build_mix_options(
         [music], [source], duration, [available], ffmpeg=ffmpeg,
-        audio_cfg=audio_cfg, has_location_audio=has_location_audio, legacy_single=True,
+        audio_cfg=audio_cfg, has_location_audio=has_location_audio, legacy_single=True, split_music=split_music,
     )
 
 
 def cue_options(cues, paths, duration, available, ffmpeg=None,
-                audio_cfg=None, has_location_audio=True):
+                audio_cfg=None, has_location_audio=True, split_music=False):
     return build_mix_options(
         cues, paths, duration, available, ffmpeg=ffmpeg,
-        audio_cfg=audio_cfg, has_location_audio=has_location_audio, legacy_single=False,
+        audio_cfg=audio_cfg, has_location_audio=has_location_audio, legacy_single=False, split_music=split_music,
     )
+
+
+def stem_output(path):
+    """Extra FFmpeg output options for a new, duration-aligned diagnostic WAV."""
+    if path is None:
+        return []
+    if path.suffix.lower() != ".wav" or path.exists() or path.is_symlink():
+        raise ValueError("Choose a new WAV path for --music-stem.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return ["-map", "[score_reference]", "-c:a", "pcm_f32le", str(path)]
 
 
 def apply_master_leveling(ffmpeg, source_mp4, output_mp4, audio_cfg, has_music=True):

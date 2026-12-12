@@ -1,4 +1,4 @@
-"""Inspect exported cut frames, near-silence, and an optional aligned dialogue reference."""
+"""Inspect exported cuts, the final shot, near-silence, and an optional aligned dialogue reference."""
 import argparse
 from bisect import bisect_left
 from fractions import Fraction
@@ -316,18 +316,21 @@ def sample_frames(ffmpeg, ffprobe, movie, out, fps, total, cuts, safe_zone=None)
     if any(a >= b for a, b in zip(pts, pts[1:])):
         raise ValueError("The exported video's presentation timestamps are out of order.")
     times = [(tick - pts[0]) * timebase for tick in pts]
+    # The last cut's "after" frame only shows the arrival of the final shot.
+    # Keep its later motion and the actual exit visible, even in a one-shot edit.
+    start = cuts[-1]["frames"]["after"] if cuts else 0
+    ending = {"start": start, "middle": (start + total - 1) // 2, "last": total - 1}
+    groups = [cut["frames"] for cut in cuts] + [ending]
     selected = {}
-    for cut in cuts:
-        for role, frame in cut["frames"].items():
+    for frames in groups:
+        for role, frame in frames.items():
             target = frame / fps
             pos = bisect_left(times, target)
             index = min(range(max(0, pos - 1), min(total, pos + 1)), key=lambda j: abs(times[j] - target))
             if abs(times[index] - target) > 0.5 / fps + timebase:
                 raise ValueError(f"No exported frame matches the presentation time near {target:.3f}s.")
             selected[index] = {"frame_index": index, "pts": pts[index], "seconds": times[index]}
-            cut["frames"][role] = index
-    if not selected:
-        return
+            frames[role] = index
     indices = sorted(selected)
     # Decode once in display order. The indices were resolved from the exported PTS above.
     expression = "+".join(f"eq(n,{i})" for i in indices)
@@ -341,8 +344,10 @@ def sample_frames(ffmpeg, ffprobe, movie, out, fps, total, cuts, safe_zone=None)
         if safe_zone:
             draw_safe_zone(image, safe_zone)
         selected[index]["image"] = image.name
-    for cut in cuts:
-        cut["frames"] = {role: selected[index] for role, index in cut["frames"].items()}
+    for frames in groups:
+        for role, index in frames.items():
+            frames[role] = selected[index]
+    return ending
 
 
 def residual(ffmpeg, ffprobe, movie, ref, out, duration, fps):
@@ -386,11 +391,11 @@ def main():
         with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
             stage = Path(tmp) / "review"
             stage.mkdir()
-            sample_frames(ffmpeg, ffprobe, movie, stage, fps, total, cuts, safe_zone=args.safe_zone)
+            ending = sample_frames(ffmpeg, ffprobe, movie, stage, fps, total, cuts, safe_zone=args.safe_zone)
             audio_report = scan_audio(ffmpeg, ffprobe, movie, plan=plan)
             vlog_checks = scan_vlog_craft(plan, audio_report, total / fps)
             report = {"movie": str(movie), "fps": fps, "frames": total, "duration": total / fps,
-                      "cuts": cuts, "audio": audio_report, "vlog_checks": vlog_checks}
+                      "cuts": cuts, "ending_frames": ending, "audio": audio_report, "vlog_checks": vlog_checks}
             if args.safe_zone:
                 report["safe_zone"] = args.safe_zone
             if args.dialogue_ref is not None:

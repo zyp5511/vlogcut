@@ -12,6 +12,14 @@ Paste this into your agent.
 Install the vlogcut skill from https://github.com/zyp5511/vlogcut in this project.
 ```
 
+### Updates
+
+**On v1.0.0?** Ask your agent to update personal-vlog once. From v1.1.0, a lead agent following this skill checks the [latest stable release](https://github.com/zyp5511/vlogcut/releases/latest) during interactive editing, at most once every 24 hours. Each new version gets a single notice per shared cache. Editing continues without a response. For email or GitHub notifications between edits, select **Watch → Custom → Releases** on the repository.
+
+Use the same project and installation scope as before. For Skills CLI installs, run `npx skills update personal-vlog`. If the install is untracked, use `npx skills add zyp5511/vlogcut` in the original project. For a clean, dedicated Git clone on main, use `git pull --ff-only`. For manual copies, re-import the [release](https://github.com/zyp5511/vlogcut/releases/latest) as `personal-vlog`. Preserve any local changes. Check `VERSION` in the active folder and reload the skill.
+
+The checker makes a public GitHub API request. It sends no files, project paths or credentials. It caches release information in `vlogcut/updates.json` under XDG_CACHE_HOME, LOCALAPPDATA or ~/.cache. No background process runs. Set `VLOGCUT_NO_UPDATE_CHECK=1` to disable network checks. From the skill folder run `python3 scripts/check_update.py --offline` for the installed version or `--force` for a manual refresh. [Release history](CHANGELOG.md)
+
 ### Make a vlog
 
 Open your editing project in the agent and give it your footage folder.
@@ -44,6 +52,8 @@ Everything runs locally on CPU with Python 3, FFmpeg (with `libx264`), and FFpro
 - `scripts/find_music.py` — Search and download openly licensed music and ambient beds by vibe (`airy`, `editorial`, `film`, `kinetic`, `ambience`) via Openverse with automatic `.license.json` attribution.
 - `scripts/analyze_music.py` — Pure-CPU music & speech analyzer: LUFS, BPM, downbeats, energy sections, chorus hook back-timing (`--hook-at`), natural `tail_splice` plans, and per-shot dialogue loudness checks.
 - `scripts/render.py` — Render reproducible `cut.json` plans (styles, mattes, film grades, `speed`, `framing.to` pans, `stabilize`, `collage`, `card`, `insert`, `.srt` `subtitles`, declarative `audio_in`/`audio_out` J/L-cuts, `location_denoise`, `room_tone_tail`, multiband vocal-pocket ducking, and `--no-music` platform masters).
+- `scripts/audition_music.py` — Audition an excerpt against the rough cut and align musical events with specific frames.
+- `scripts/review_sound.py` — [Review a mix](references/audio-review.md) with timed evidence when audio input is unavailable.
 - `scripts/check_cut.py` — Inspect cut frames by PTS, EBU R128 loudness/clipping warnings, near-silence, optional dialogue residual, and `--safe-zone douyin|xiaohongshu|reels` UI guides.
 - `scripts/make_cover.py` — Generate framed social cover thumbnails (`xhs`, `douyin`, `reels`, `youtube`, `square`) inheriting your cut's style and grade.
 - `scripts/export_fcpxml.py` — Export `cut.json` (including speed ramps, transitions, collages, context inserts, subtitle markers, audio roles, and J/L-cuts) to FCPXML 1.10.
@@ -71,7 +81,7 @@ python3 scripts/preview_styles.py "$demo_dir/wave/together.png" --out "$demo_dir
 python3 -m unittest discover -s tests -v
 ```
 
-[Earlier cut MP4](https://github.com/zyp5511/vlogcut/releases/download/v1.0.0/before.mp4) · [Finished sample MP4](https://github.com/zyp5511/vlogcut/releases/download/v1.0.0/after.mp4)
+[Earlier cut MP4](https://github.com/zyp5511/vlogcut/releases/download/v1.1.0/before.mp4) · [Finished sample MP4](https://github.com/zyp5511/vlogcut/releases/download/v1.1.0/after.mp4)
 
 </details>
 
@@ -86,6 +96,14 @@ python3 -m unittest discover -s tests -v
 ```text
 帮我把 https://github.com/zyp5511/vlogcut 的 skill 装到这个项目里。
 ```
+
+### 更新
+
+**还在用 v1.0.0？** 请 Agent 先帮你更新一次 personal-vlog。从 v1.1.0 开始，主 Agent 按本 Skill 剪片时，每 24 小时最多检查一次[最新正式版](https://github.com/zyp5511/vlogcut/releases/latest)。共享同一份缓存的 Agent 对同一新版只提醒一次。你可以继续剪片，有需要再说“更新”。想在不剪片时也收到通知，可在 GitHub 仓库选择 **Watch → Custom → Releases**。
+
+在原项目里按原来的安装方式和范围更新。Skills CLI 用户运行 `npx skills update personal-vlog`。如果安装记录缺失，重新运行 `npx skills add zyp5511/vlogcut`。独立克隆且 main 工作区干净时可运行 `git pull --ff-only`。手动安装请重新下载[发布包](https://github.com/zyp5511/vlogcut/releases/latest)，将文件夹命名为 `personal-vlog` 后重新导入。保留本地改动，检查实际加载目录中的 `VERSION`，再重新载入 Skill。
+
+检查时只请求 GitHub 公开接口，不上传素材、项目路径或凭据。版本信息缓存在 XDG_CACHE_HOME、LOCALAPPDATA 或 ~/.cache 下的 `vlogcut/updates.json`，没有后台进程。设置 `VLOGCUT_NO_UPDATE_CHECK=1` 可关闭联网检查。在 Skill 目录运行 `python3 scripts/check_update.py --offline` 查看本地版本，或用 `--force` 主动刷新。[查看更新记录](CHANGELOG.md)
 
 ### 剪一条 vlog
 
@@ -119,6 +137,8 @@ npx skills add zyp5511/vlogcut
 - `scripts/find_music.py` — 免 API Key 通过 Openverse 按中英文气质（`治愈`/`旅行`/`胶片`/`卡点`/`环境音`）搜寻下载开放授权配乐与环境音，自动保存 `.license.json`。
 - `scripts/analyze_music.py` — 纯 CPU 音乐与对白分析：LUFS、BPM、重拍、段落能量、高潮倒推卡点（`--hook-at`）、真实尾奏拼接（`tail_splice`）及逐镜头音量平衡建议。
 - `scripts/render.py` — 渲染可复现的 `cut.json`（风格预设、画廊/虚化衬底、胶片调色、变速 `speed`、关键帧摇镜 `framing.to`、手持防抖 `stabilize`、双/三拼图 `collage`、章节卡 `card`、浮层资料卡 `insert`、跨镜头 `.srt` 字幕、声明式 J/L-cut `audio_in`/`audio_out`、轻降噪与房间底噪延续、多频段人声口袋避让，以及抖音/小红书 `--no-music` 无 BGM 母版）。
+- `scripts/audition_music.py` — 在粗剪画面中试听音乐，将乐句对准具体动作。
+- `scripts/review_sound.py` — 听不到音频时，按时间码[核对画面、转写和音轨](references/audio-review.md)。
 - `scripts/check_cut.py` — 按 PTS 抽帧核验切点、检测响度/削波告警与异常静音，并支持 `--safe-zone douyin|xiaohongshu|reels` 竖屏平台 UI 安全区参考线。
 - `scripts/make_cover.py` — 一键生成继承成片风格与调色的小红书/抖音/Reels/YouTube 封面图。
 - `scripts/export_fcpxml.py` — 将 `cut.json` 导出为标准 FCPXML 1.10 工程，可直接导入 Final Cut Pro、DaVinci Resolve 或剪映继续精调。
@@ -146,7 +166,7 @@ python3 scripts/preview_styles.py "$demo_dir/wave/together.png" --out "$demo_dir
 python3 -m unittest discover -s tests -v
 ```
 
-[原剪法 MP4](https://github.com/zyp5511/vlogcut/releases/download/v1.0.0/before.mp4) · [有声成片 MP4](https://github.com/zyp5511/vlogcut/releases/download/v1.0.0/after.mp4)
+[原剪法 MP4](https://github.com/zyp5511/vlogcut/releases/download/v1.1.0/before.mp4) · [有声成片 MP4](https://github.com/zyp5511/vlogcut/releases/download/v1.1.0/after.mp4)
 
 </details>
 
